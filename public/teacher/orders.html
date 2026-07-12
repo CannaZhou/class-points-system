@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>订单管理 - 班级积分系统</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .order-card {
+      background: white; border-radius: var(--radius-lg); box-shadow: var(--shadow);
+      padding: 20px; margin-bottom: 16px; transition: all 0.2s;
+    }
+    .order-card:hover { box-shadow: var(--shadow-lg); }
+    .order-card .order-header {
+      display: flex; justify-content: space-between; align-items: center;
+      padding-bottom: 12px; border-bottom: 1px solid var(--bg); margin-bottom: 12px;
+    }
+    .order-card .order-header .order-info { font-size: 14px; }
+    .order-card .order-header .order-info strong { font-size: 16px; }
+    .order-card .order-items { margin-bottom: 12px; }
+    .order-card .order-items table { font-size: 13px; width: 100%; }
+    .order-card .order-items table th { background: var(--bg); padding: 8px 12px; font-size: 12px; }
+    .order-card .order-items table td { padding: 8px 12px; }
+    .order-card .order-footer {
+      display: flex; justify-content: space-between; align-items: center;
+      padding-top: 12px; border-top: 1px solid var(--bg);
+    }
+    .order-card .order-footer .total { font-size: 18px; font-weight: 700; color: #FF6B6B; }
+    .shipped-stamp {
+      display: inline-block; padding: 4px 16px; border-radius: 4px;
+      font-size: 14px; font-weight: 700; letter-spacing: 2px;
+    }
+    .shipped-stamp.done { background: #E8F5E9; color: #2E7D32; border: 2px solid #4CAF50; }
+    .shipped-stamp.pending { background: #FFF3E0; color: #E65100; border: 2px solid #FF9800; }
+  </style>
+</head>
+<body>
+
+<div class="app-header">
+  <div class="logo">
+    <span>🎯</span> 信息科技兑换系统
+  </div>
+  <div class="nav">
+    <a href="/teacher">📊 班级管理</a>
+    <a href="/teacher/products">🛍️ 商品管理</a>
+    <a href="/teacher/orders" class="active">📦 订单管理</a>
+    <button onclick="showRulesModal()">⚙️ 自定义规则</button>
+  </div>
+</div>
+
+<div class="container">
+  <div class="flex-between mb-4">
+    <h2>📦 订单管理</h2>
+    <div class="flex gap-2">
+      <button class="btn btn-primary" onclick="loadOrders('pending')">⏳ 待发货</button>
+      <button class="btn btn-success" onclick="loadOrders('shipped')">✅ 已发货</button>
+      <button class="btn btn-danger" onclick="loadOrders('cancelled')">❌ 已取消</button>
+      <button class="btn btn-outline" onclick="loadOrders()">📋 全部订单</button>
+      <button class="btn btn-outline" onclick="loadOrders()">🔄 刷新</button>
+    </div>
+  </div>
+
+  <div class="filter-bar">
+    <span style="font-size:14px;color:var(--text-secondary);">
+      共 <strong id="orderCount">0</strong> 个订单
+    </span>
+  </div>
+
+  <div id="ordersContainer"></div>
+</div>
+
+<!-- ============================================ -->
+<!-- Modal: Edit Rules -->
+<!-- ============================================ -->
+<div class="modal-overlay" id="rulesModal">
+  <div class="modal" style="max-width: 600px;">
+    <h3>⚙️ 自定义兑换规则</h3>
+    <p style="font-size:13px;color:var(--text-secondary);margin-bottom:12px;">编辑后将在学生端商城和主页显示</p>
+    <div class="form-group">
+      <label>规则内容（支持换行）</label>
+      <textarea id="rulesText" class="form-control" rows="8" style="width:100%;resize:vertical;font-size:14px;line-height:1.8;" placeholder="请输入兑换规则..."></textarea>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-outline" onclick="closeModal('rulesModal')">取消</button>
+      <button class="btn btn-primary" onclick="saveRules()">💾 保存规则</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let allOrders = [];
+
+document.addEventListener('DOMContentLoaded', () => loadOrders());
+
+async function loadOrders(status = '') {
+  try {
+    const url = status ? `/api/orders?status=${status}` : '/api/orders';
+    const res = await fetch(url);
+    allOrders = await res.json();
+    renderOrders();
+  } catch (e) {
+    showToast('加载订单失败', 'error');
+  }
+}
+
+function renderOrders() {
+  const container = document.getElementById('ordersContainer');
+  document.getElementById('orderCount').textContent = allOrders.length;
+
+  if (allOrders.length === 0) {
+    container.innerHTML = `<div class="empty-state"><div class="icon">📭</div><h3>暂无订单</h3><p>等待学生下单...（自动刷新中）</p></div>`;
+    return;
+  }
+
+  container.innerHTML = allOrders.map(o => {
+    const itemRows = o.items.map(item => `
+      <tr>
+        <td>${item.product_name}</td>
+        <td style="text-align:center;">${item.quantity}</td>
+        <td style="text-align:right;">${item.points_per_item}</td>
+        <td style="text-align:right;">${(item.quantity * item.points_per_item).toFixed(1)}</td>
+      </tr>
+    `).join('');
+
+    return `<div class="order-card">
+      <div class="order-header">
+        <div class="order-info">
+          <strong>#${o.id}</strong>
+          &nbsp;·&nbsp; 👤 ${o.student_name}（${o.student_number}号）
+          &nbsp;·&nbsp; 🕐 ${o.created_at}
+        </div>
+        <div>
+          ${o.status === 'pending'
+            ? '<span class="shipped-stamp pending">⏳ 待发货</span>'
+            : o.status === 'cancelled'
+            ? '<span class="shipped-stamp" style="background:#FFEBEE;color:#C62828;border:2px solid #EF5350;">❌ 已取消</span>'
+            : '<span class="shipped-stamp done">✅ 已发货</span>'}
+        </div>
+      </div>
+      <div class="order-items">
+        <table>
+          <thead>
+            <tr><th>商品</th><th style="text-align:center;">数量</th><th style="text-align:right;">单价</th><th style="text-align:right;">小计</th></tr>
+          </thead>
+          <tbody>${itemRows}</tbody>
+        </table>
+      </div>
+      <div class="order-footer">
+        <div>
+          <span style="font-size:14px;color:var(--text-secondary);">
+            共 ${o.items.reduce((s, i) => s + i.quantity, 0)} 件商品
+          </span>
+        </div>
+        <div class="flex gap-2" style="align-items:center;">
+          <span class="total">${o.total_points.toFixed(1)} 积分</span>
+          ${o.status === 'pending'
+            ? `<button class="btn btn-success" onclick="shipOrder(${o.id})">📦 确认发货</button>
+               <button class="btn btn-danger" onclick="cancelOrder(${o.id})">❌ 取消退积分</button>`
+            : ''}
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+
+  // Auto-refresh every 15 seconds
+  clearTimeout(window._orderRefreshTimer);
+  window._orderRefreshTimer = setTimeout(() => loadOrders(), 15000);
+}
+
+async function shipOrder(orderId) {
+  if (!confirm('确认发货？发货后将显示学生当前余额。')) return;
+
+  try {
+    const res = await fetch(`/api/orders/${orderId}/ship`, { method: 'PUT' });
+    const data = await res.json();
+
+    if (data.success) {
+      showToast(`✅ 已发货！学生 ${data.student.name} 当前余额: ${data.student.total_points.toFixed(1)} 积分`, 'success');
+      // Reload
+      loadOrders();
+    } else {
+      throw new Error(data.error);
+    }
+  } catch (e) {
+    showToast('发货失败: ' + e.message, 'error');
+  }
+}
+
+async function cancelOrder(orderId) {
+  if (!confirm('⚠️ 确认取消此订单？积分将退还给学生。')) return;
+
+  try {
+    const res = await fetch(`/api/orders/${orderId}/cancel`, { method: 'PUT' });
+    const data = await res.json();
+
+    if (data.success) {
+      showToast(`✅ ${data.message}`, 'success');
+      loadOrders();
+    } else {
+      throw new Error(data.error);
+    }
+  } catch (e) {
+    showToast('取消失败: ' + e.message, 'error');
+  }
+}
+
+function showToast(msg, type = 'info') {
+  const toast = document.createElement('div');
+  toast.className = `toast toast-${type}`;
+  toast.textContent = msg;
+  document.body.appendChild(toast);
+  setTimeout(() => toast.remove(), 4000);
+}
+
+// ============================================================
+// Rules Editor
+// ============================================================
+function closeModal(id) {
+  document.getElementById(id).classList.remove('active');
+}
+
+async function showRulesModal() {
+  try {
+    const res = await fetch('/api/settings/exchange_rules');
+    const data = await res.json();
+    document.getElementById('rulesText').value = data.value || '';
+  } catch (e) {
+    document.getElementById('rulesText').value = '';
+  }
+  document.getElementById('rulesModal').classList.add('active');
+}
+
+async function saveRules() {
+  const value = document.getElementById('rulesText').value.trim();
+  try {
+    const res = await fetch('/api/settings/exchange_rules', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ value })
+    });
+    if (res.ok) {
+      showToast('✅ 规则已保存', 'success');
+      closeModal('rulesModal');
+    } else {
+      throw new Error('保存失败');
+    }
+  } catch (e) {
+    showToast('❌ ' + e.message, 'error');
+  }
+}
+</script>
+
+</body>
+</html>

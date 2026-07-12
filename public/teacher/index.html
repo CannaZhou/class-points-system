@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>教师端 - 班级积分系统</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .quick-points { display: flex; gap: 8px; align-items: center; }
+    .quick-points input { width: 80px; padding: 6px 10px; border: 1.5px solid var(--border); border-radius: 4px; font-size: 14px; }
+    .stat-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 20px; }
+    .stat-card {
+      background: white; border-radius: var(--radius); padding: 20px;
+      box-shadow: var(--shadow); text-align: center;
+    }
+    .stat-card .number { font-size: 32px; font-weight: 700; color: var(--primary); }
+    .stat-card .label { font-size: 13px; color: var(--text-secondary); margin-top: 4px; }
+    .stat-card.green .number { color: var(--success); }
+    .stat-card.orange .number { color: var(--warning); }
+    .stat-card.red .number { color: var(--danger); }
+    .tx-row { display: flex; align-items: center; gap: 4px; }
+    .tx-row .tx-type { font-size: 12px; padding: 1px 6px; border-radius: 4px; }
+    .filter-bar { display: flex; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; align-items: center; }
+    .filter-bar input, .filter-bar select { padding: 8px 14px; border: 1.5px solid var(--border); border-radius: 6px; font-size: 14px; }
+    .import-zone {
+      border: 2px dashed var(--border); border-radius: var(--radius-lg);
+      padding: 32px; text-align: center; cursor: pointer; transition: all 0.3s;
+    }
+    .import-zone:hover { border-color: var(--primary); background: var(--primary-light); }
+    .import-zone .icon { font-size: 40px; margin-bottom: 8px; }
+    .student-actions { display: flex; gap: 6px; }
+    .pagination { display: flex; gap: 8px; justify-content: center; margin-top: 16px; }
+    .pagination button { padding: 6px 14px; border: 1.5px solid var(--border); border-radius: 4px; background: white; cursor: pointer; }
+    .pagination button.active { background: var(--primary); color: white; border-color: var(--primary); }
+    @media (max-width: 768px) { .stat-cards { grid-template-columns: repeat(2, 1fr); } }
+  </style>
+</head>
+<body>
+
+<div class="app-header">
+  <div class="logo">
+    <span>🎯</span> 信息科技兑换系统
+    <span style="font-size:13px;opacity:0.8;margin-left:12px;">2021级4班</span>
+  </div>
+  <div class="nav">
+    <a href="/teacher" class="active">📊 班级管理</a>
+    <a href="/teacher/products">🛍️ 商品管理</a>
+    <a href="/teacher/orders">📦 订单管理</a>
+    <button onclick="showRulesModal()">⚙️ 自定义规则</button>
+  </div>
+</div>
+
+<div class="container">
+  <!-- Stats -->
+  <div class="stat-cards" id="stats"></div>
+
+  <!-- Action buttons -->
+  <div class="flex-between mb-4">
+    <div class="flex gap-2">
+      <button class="btn btn-primary" onclick="showImportModal()">📥 导入CSV/Excel</button>
+      <button class="btn btn-success" onclick="seedData()">🌱 一键导入45名学生</button>
+      <button class="btn btn-outline" onclick="showAddStudentModal()">➕ 添加学生</button>
+      <button class="btn btn-warning" onclick="showImportAllModal()">📋 一键导入9个班级</button>
+    </div>
+    <div class="flex gap-2">
+      <button class="btn btn-outline" onclick="refreshData()">🔄 刷新</button>
+    </div>
+  </div>
+
+  <!-- Filter bar -->
+  <div class="filter-bar">
+    <input type="text" id="searchInput" placeholder="🔍 搜索学号或姓名..." oninput="filterStudents()">
+    <select id="classFilter" onchange="loadStudents()"></select>
+    <span style="font-size:14px;color:var(--text-secondary);">
+      共 <strong id="studentCount">0</strong> 名学生
+    </span>
+  </div>
+
+  <!-- Student Table -->
+  <div class="card">
+    <div class="card-header">
+      <h2>📋 学生列表</h2>
+      <span style="font-size:14px;color:var(--text-secondary);">
+        点击姓名查看明细
+      </span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>学号</th>
+            <th>姓名</th>
+            <th style="text-align:right;">当前积分</th>
+            <th style="text-align:right;">加分/减分</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody id="studentTableBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================ -->
+<!-- Modal: Import Excel -->
+<!-- ============================================ -->
+<div class="modal-overlay" id="importModal">
+  <div class="modal">
+    <h3>📥 导入学生积分</h3>
+    <div class="alert alert-info">
+      <strong>文件格式说明：</strong><br>
+      <strong>CSV格式（推荐）：</strong><br>
+      第一列：学号（数字）| 第二列：姓名 | 第三列：初始积分<br>
+      <code style="background:#f5f5f5;padding:2px 6px;border-radius:3px;">1,张三,50</code><br><br>
+      也支持 .xlsx 格式（需安装库，推荐使用CSV）<br>
+      <a href="/import_template.csv" download style="color:var(--primary);">📥 下载CSV模板</a>
+    </div>
+    <div class="form-group">
+      <label>选择班级</label>
+      <select class="form-control" id="importClassId"></select>
+    </div>
+    <div class="form-group">
+      <label>是否清空现有学生数据</label>
+      <label style="font-size:14px;font-weight:400;">
+        <input type="checkbox" id="importClearData"> 清空该班级原有学生数据再导入
+      </label>
+    </div>
+    <div class="import-zone" id="dropZone" onclick="document.getElementById('fileInput').click()">
+      <div class="icon">📂</div>
+      <p><strong>点击选择Excel文件</strong></p>
+      <p style="font-size:13px;color:var(--text-secondary);">或将文件拖放到此处</p>
+    </div>
+    <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" style="display:none" onchange="importExcel(this.files[0])">
+    <div id="importResult" style="display:none;" class="mt-4"></div>
+    <div class="modal-actions">
+      <button class="btn btn-outline" onclick="closeModal('importModal')">取消</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================ -->
+<!-- Modal: Student Detail -->
+<!-- ============================================ -->
+<div class="modal-overlay" id="studentModal">
+  <div class="modal" style="max-width: 700px;">
+    <div class="flex-between">
+      <h3 id="studentModalTitle">👤 学生详情</h3>
+      <span id="studentModalPoints" class="points-display"><span class="num">0</span> <span class="label">积分</span></span>
+    </div>
+    <div class="flex gap-2 mb-4" style="margin-top:12px;">
+      <input type="number" id="pointAmount" placeholder="输入分数" class="form-control" style="width:120px;" step="0.1">
+      <input type="text" id="pointReason" placeholder="原因（如：课堂表现好）" class="form-control" style="flex:1;">
+      <button class="btn btn-success" onclick="addPoints()">➕ 加分</button>
+      <button class="btn btn-danger" onclick="deductPoints()">➖ 减分</button>
+    </div>
+    <div class="table-wrap" style="max-height:300px;overflow-y:auto;">
+      <table>
+        <thead>
+          <tr><th>时间</th><th>类型</th><th style="text-align:right;">分值</th><th>说明</th></tr>
+        </thead>
+        <tbody id="transactionTableBody"></tbody>
+      </table>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-outline" onclick="closeModal('studentModal')">关闭</button>
+      <button class="btn btn-primary" onclick="refreshStudentDetail()">🔄 刷新</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================ -->
+<!-- Modal: Add Student -->
+<!-- ============================================ -->
+<div class="modal-overlay" id="addStudentModal">
+  <div class="modal">
+    <h3>➕ 添加学生</h3>
+    <div class="form-group">
+      <label>学号</label>
+      <input type="number" id="newStudentNumber" class="form-control" placeholder="如: 1">
+    </div>
+    <div class="form-group">
+      <label>姓名</label>
+      <input type="text" id="newStudentName" class="form-control" placeholder="学生姓名">
+    </div>
+    <div class="form-group">
+      <label>初始积分</label>
+      <input type="number" id="newStudentPoints" class="form-control" value="0" step="0.1">
+    </div>
+  </div>
+</div>
+
+<!-- ============================================ -->
+<!-- Modal: Edit Rules -->
+<!-- ============================================ -->
+<div class="modal-overlay" id="rulesModal">
+  <div class="modal" style="max-width: 600px;">
+    <h3>⚙️ 自定义兑换规则</h3>
+    <p style="font-size:13px;color:var(--text-secondary);margin-bottom:12px;">编辑后将在学生端商城和主页显示</p>
+    <div class="form-group">
+      <label>规则内容（支持HTML）</label>
+      <textarea id="rulesText" class="form-control" rows="8" style="width:100%;resize:vertical;font-size:14px;line-height:1.8;" placeholder="请输入兑换规则..."></textarea>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-outline" onclick="closeModal('rulesModal')">取消</button>
+      <button class="btn btn-primary" onclick="saveRules()">💾 保存规则</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================ -->
+<!-- Modal: Import All Classes -->
+<!-- ============================================ -->
+<div class="modal-overlay" id="importAllModal">
+  <div class="modal" style="max-width: 500px;">
+    <h3>📋 一键导入9个班级</h3>
+    <div class="alert alert-info" style="font-size:13px;line-height:1.8;">
+      <strong>文件格式要求：</strong><br>
+      使用 <strong>2025.9学生名单claude使用.xlsx</strong><br>
+      每个Sheet的名称=班级名称，列：学号 | 姓名 | 积分<br>
+      已存在的学生会更新积分，新学生自动创建（密码：123456）
+    </div>
+    <div class="import-zone" id="dropZoneAll" onclick="document.getElementById('importAllFileInput').click()" style="margin:16px 0;">
+      <div class="icon">📂</div>
+      <p><strong>点击选择Excel文件</strong></p>
+      <p style="font-size:13px;color:var(--text-secondary);">仅支持 .xlsx 格式</p>
+    </div>
+    <input type="file" id="importAllFileInput" accept=".xlsx" style="display:none" onchange="importAllClasses(this.files[0])">
+    <div id="importAllResult" style="display:none;" class="mt-4"></div>
+    <div class="modal-actions">
+      <button class="btn btn-outline" onclick="closeModal('importAllModal')">关闭</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// Global State
+// ============================================================
+let students = [];
+let currentStudentId = null;
+let autoRefreshInterval = null;
+
+// ============================================================
+// Initialization
+// ============================================================
+document.addEventListener('DOMContentLoaded', () => {
+  loadClasses();
+  loadStudents();
+
+  // Auto-refresh every 10 seconds
+  autoRefreshInterval = setInterval(() => {
+    loadStudents(true);
+  }, 10000);
+
+  // Drag-and-drop support for import
+  const dz = document.getElementById('dropZone');
+  dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.style.borderColor = '#4A90D9'; dz.style.background = '#E8F0FE'; });
+  dz.addEventListener('dragleave', () => { dz.style.borderColor = ''; dz.style.background = ''; });
+  dz.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dz.style.borderColor = ''; dz.style.background = '';
+    const file = e.dataTransfer.files[0];
+    if (file) importExcel(file);
+  });
+});
+
+// ============================================================
+// Load data
+// ============================================================
+async function loadClasses() {
+  try {
+    const res = await fetch('/api/classes');
+    const classes = await res.json();
+    const sel = document.getElementById('classFilter');
+    const sel2 = document.getElementById('importClassId');
+    sel.innerHTML = classes.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+    sel2.innerHTML = classes.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+  } catch (e) { console.error(e); }
+}
+
+async function loadStudents(silent = false) {
+  try {
+    const classId = document.getElementById('classFilter')?.value || '';
+    const url = classId ? `/api/students?class_id=${classId}` : '/api/students';
+    const res = await fetch(url);
+    students = await res.json();
+    if (!silent) renderStudents();
+    else updateStatsAndCount();
+    renderStats();
+  } catch (e) {
+    if (!silent) showToast('加载学生数据失败', 'error');
+  }
+}
+
+function updateStatsAndCount() {
+  document.getElementById('studentCount').textContent = students.length;
+  renderStudents();
+}
+
+function renderStats() {
+  const total = students.length;
+  const totalPoints = students.reduce((s, st) => s + st.total_points, 0);
+  const maxPoints = students.length ? Math.max(...students.map(s => s.total_points)) : 0;
+  const avgPoints = total ? (totalPoints / total).toFixed(1) : 0;
+  document.getElementById('stats').innerHTML = `
+    <div class="stat-card"><div class="number">${total}</div><div class="label">👨‍🎓 学生总数</div></div>
+    <div class="stat-card green"><div class="number">${totalPoints.toFixed(1)}</div><div class="label">💰 班级总积分</div></div>
+    <div class="stat-card orange"><div class="number">${avgPoints}</div><div class="label">📊 平均积分</div></div>
+    <div class="stat-card red"><div class="number">${maxPoints.toFixed(1)}</div><div class="label">🏆 最高积分</div></div>
+  `;
+}
+
+function renderStudents() {
+  const search = (document.getElementById('searchInput').value || '').trim().toLowerCase();
+  let filtered = students;
+  if (search) {
+    filtered = students.filter(s =>
+      String(s.student_number).includes(search) ||
+      s.name.toLowerCase().includes(search)
+    );
+  }
+
+  document.getElementById('studentCount').textContent = filtered.length;
+  const tbody = document.getElementById('studentTableBody');
+
+  if (filtered.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="5"><div class="empty-state"><div class="icon">📭</div><h3>暂无学生数据</h3><p style="color:var(--text-secondary);">请先导入Excel或手动添加学生</p></div></td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = filtered.map(s => `
+    <tr>
+      <td><strong>${s.student_number}</strong></td>
+      <td><span class="student-name" onclick="showStudentDetail(${s.id})">${s.name}</span></td>
+      <td style="text-align:right;"><span class="points-display"><span class="num">${s.total_points.toFixed(1)}</span></span></td>
+      <td style="text-align:right;">
+        <div class="quick-points" style="justify-content:flex-end;">
+          <input type="number" id="qp_${s.id}" placeholder="分数" step="0.1" onkeydown="if(event.key==='Enter')quickAddPoints(${s.id})">
+          <button class="btn btn-success btn-sm" onclick="quickAddPoints(${s.id})" title="加分">+</button>
+          <button class="btn btn-danger btn-sm" onclick="quickDeductPoints(${s.id})" title="减分">-</button>
+        </div>
+      </td>
+      <td>
+        <div class="student-actions">
+          <button class="btn btn-outline btn-sm" onclick="showStudentDetail(${s.id})">📋 明细</button>
+          <button class="btn btn-outline btn-sm" onclick="quickResetPassword(${s.id})">🔑 重置密码</button>
+        </div>
+      </td>
+    </tr>
+  `).join('');
+}
+
+function filterStudents() {
+  renderStudents();
+}
+
+// ============================================================
+// Quick Points
+// ============================================================
+async function quickAddPoints(studentId) {
+  const input = document.getElementById(`qp_${studentId}`);
+  const amount = parseFloat(input.value);
+  if (!amount || amount <= 0) { showToast('请输入有效正数', 'warning'); return; }
+  await doPointsOp(studentId, amount, '加分');
+  input.value = '';
+}
+
+async function quickDeductPoints(studentId) {
+  const input = document.getElementById(`qp_${studentId}`);
+  const amount = parseFloat(input.value);
+  if (!amount || amount <= 0) { showToast('请输入有效正数', 'warning'); return; }
+  await doPointsOp(studentId, -amount, '减分');
+  input.value = '';
+}
+
+async function doPointsOp(studentId, amount, reason) {
+  try {
+    const res = await fetch(`/api/students/${studentId}/points`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ amount, reason })
+    });
+    if (!res.ok) { const d = await res.json(); throw new Error(d.error); }
+    const result = await res.json();
+    // Update in-place
+    const idx = students.findIndex(s => s.id === studentId);
+    if (idx >= 0) students[idx] = result;
+    renderStudents();
+    renderStats();
+    showToast(`${amount > 0 ? '➕ 加分' : '➖ 减分'}成功！当前积分: ${result.total_points.toFixed(1)}`, 'success');
+  } catch (e) {
+    showToast('操作失败: ' + e.message, 'error');
+  }
+}
+
+// ============================================================
+// Student Detail Modal
+// ============================================================
+let detailStudentId = null;
+
+async function showStudentDetail(studentId) {
+  detailStudentId = studentId;
+  await refreshStudentDetail();
+  document.getElementById('studentModal').classList.add('active');
+}
+
+async function refreshStudentDetail() {
+  if (!detailStudentId) return;
+  try {
+    const res = await fetch(`/api/students/${detailStudentId}`);
+    const data = await res.json();
+    const { student, transactions } = data;
+
+    document.getElementById('studentModalTitle').textContent = `👤 ${student.name}（${student.student_number}号）`;
+    document.getElementById('studentModalPoints').innerHTML = `<span class="num">${student.total_points.toFixed(1)}</span> <span class="label">积分</span>`;
+
+    const tbody = document.getElementById('transactionTableBody');
+    if (transactions.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="4"><div class="empty-state"><div class="icon">📄</div><p>暂无记录</p></div></td></tr>`;
+    } else {
+      tbody.innerHTML = transactions.map(t => {
+        const typeLabel = t.type === 'add' ? '<span class="badge badge-green">加分</span>'
+          : t.type === 'deduct' ? '<span class="badge badge-red">减分</span>'
+          : t.type === 'redeem' ? '<span class="badge badge-purple">兑换</span>'
+          : '<span class="badge badge-gray">退款</span>';
+        return `<tr>
+          <td style="font-size:13px;color:var(--text-secondary);">${t.created_at}</td>
+          <td>${typeLabel}</td>
+          <td style="text-align:right;"><span class="points-change ${t.amount > 0 ? 'positive' : 'negative'}">${t.amount > 0 ? '+' : ''}${t.amount.toFixed(1)}</span></td>
+          <td style="font-size:13px;">${t.reason || '-'}</td>
+        </tr>`;
+      }).join('');
+    }
+  } catch (e) {
+    showToast('加载失败', 'error');
+  }
+}
+
+function addPoints() {
+  const amount = parseFloat(document.getElementById('pointAmount').value);
+  const reason = document.getElementById('pointReason').value || '加分';
+  if (!amount || amount <= 0) { showToast('请输入有效正数', 'warning'); return; }
+  doPointsInModal(amount, reason);
+}
+
+function deductPoints() {
+  const amount = parseFloat(document.getElementById('pointAmount').value);
+  const reason = document.getElementById('pointReason').value || '减分';
+  if (!amount || amount <= 0) { showToast('请输入有效正数', 'warning'); return; }
+  doPointsInModal(-amount, reason);
+}
+
+async function doPointsInModal(amount, reason) {
+  try {
+    const res = await fetch(`/api/students/${detailStudentId}/points`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ amount, reason })
+    });
+    if (!res.ok) { const d = await res.json(); throw new Error(d.error); }
+    document.getElementById('pointAmount').value = '';
+    document.getElementById('pointReason').value = '';
+    await refreshStudentDetail();
+    loadStudents(true);
+    showToast(`${amount > 0 ? '加分' : '减分'}成功！`, 'success');
+  } catch (e) {
+    showToast('操作失败: ' + e.message, 'error');
+  }
+}
+
+// ============================================================
+// Import Excel
+// ============================================================
+function showImportModal() {
+  document.getElementById('importResult').style.display = 'none';
+  document.getElementById('fileInput').value = '';
+  document.getElementById('importModal').classList.add('active');
+}
+
+async function importExcel(file) {
+  if (!file) return;
+  const classId = document.getElementById('importClassId').value;
+  const clearData = document.getElementById('importClearData').checked;
+
+  const resultDiv = document.getElementById('importResult');
+  resultDiv.style.display = 'block';
+  resultDiv.innerHTML = '<div class="loading"><div class="spinner"></div><p>正在导入...</p></div>';
+
+  const formData = new FormData();
+  formData.append('file', file);
+  formData.append('class_id', classId);
+  formData.append('clear', clearData ? 'true' : 'false');
+
+  try {
+    const res = await fetch('/api/students/import', { method: 'POST', body: formData });
+    const data = await res.json();
+    if (data.success) {
+      resultDiv.innerHTML = `<div class="alert alert-success">✅ ${data.message}</div>`;
+      loadStudents();
+      setTimeout(() => closeModal('importModal'), 1500);
+    } else {
+      resultDiv.innerHTML = `<div class="alert alert-danger">❌ ${data.error}</div>`;
+    }
+  } catch (e) {
+    resultDiv.innerHTML = `<div class="alert alert-danger">❌ 导入失败: ${e.message}</div>`;
+  }
+}
+
+// ============================================================
+// Seed Data (一键导入45名学生)
+// ============================================================
+async function seedData() {
+  if (!confirm('将清空现有学生数据并导入2021级4班45名预置学生，确认？')) return;
+  try {
+    const res = await fetch('/api/students/seed', { method: 'POST' });
+    const data = await res.json();
+    if (data.success) {
+      showToast(`✅ ${data.message}`, 'success');
+      loadStudents();
+    } else {
+      showToast('❌ ' + data.error, 'error');
+    }
+  } catch (e) {
+    showToast('❌ 导入失败: ' + e.message, 'error');
+  }
+}
+
+// ============================================================
+// Add Student
+// ============================================================
+function showAddStudentModal() {
+  document.getElementById('newStudentNumber').value = '';
+  document.getElementById('newStudentName').value = '';
+  document.getElementById('newStudentPoints').value = '0';
+  document.getElementById('addStudentModal').classList.add('active');
+}
+
+async function addNewStudent() {
+  const number = parseInt(document.getElementById('newStudentNumber').value);
+  const name = document.getElementById('newStudentName').value.trim();
+  const points = parseFloat(document.getElementById('newStudentPoints').value) || 0;
+
+  if (!number || !name) { showToast('学号和姓名不能为空', 'warning'); return; }
+
+  const classId = document.getElementById('classFilter').value;
+  try {
+    const res = await fetch('/api/students', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ class_id: classId || 1, student_number: number, name, total_points: points })
+    });
+    if (!res.ok) { const d = await res.json(); throw new Error(d.error); }
+    showToast('添加成功！', 'success');
+    closeModal('addStudentModal');
+    loadStudents();
+  } catch (e) {
+    showToast('添加失败: ' + e.message, 'error');
+  }
+}
+
+// ============================================================
+// Reset Password
+// ============================================================
+async function quickResetPassword(studentId) {
+  if (!confirm('确认重置该学生的密码为 123456？')) return;
+  try {
+    const student = students.find(s => s.id === studentId);
+    if (!student) return;
+    const res = await fetch(`/api/students/${studentId}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: student.name, password: '123456' })
+    });
+    if (res.ok) showToast('密码已重置为 123456', 'success');
+  } catch (e) { showToast('重置失败', 'error'); }
+}
+
+// ============================================================
+// Modal helpers
+// ============================================================
+function closeModal(id) {
+  document.getElementById(id).classList.remove('active');
+}
+
+function refreshData() {
+  loadStudents();
+}
+
+// ============================================================
+// Rules Editor
+// ============================================================
+async function showRulesModal() {
+  try {
+    const res = await fetch('/api/settings/exchange_rules');
+    const data = await res.json();
+    document.getElementById('rulesText').value = data.value || '';
+  } catch (e) {
+    document.getElementById('rulesText').value = '';
+  }
+  document.getElementById('rulesModal').classList.add('active');
+}
+
+async function saveRules() {
+  const value = document.getElementById('rulesText').value.trim();
+  try {
+    const res = await fetch('/api/settings/exchange_rules', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ value })
+    });
+    if (res.ok) {
+      showToast('✅ 规则已保存', 'success');
+      closeModal('rulesModal');
+    } else {
+      throw new Error('保存失败');
+    }
+  } catch (e) {
+    showToast('❌ ' + e.message, 'error');
+  }
+}
+
+// ============================================================
+// Import All Classes (multi-sheet xlsx)
+// ============================================================
+function showImportAllModal() {
+  document.getElementById('importAllResult').style.display = 'none';
+  document.getElementById('importAllFileInput').value = '';
+  document.getElementById('importAllModal').classList.add('active');
+}
+
+async function importAllClasses(file) {
+  if (!file) return;
+  const resultDiv = document.getElementById('importAllResult');
+  resultDiv.style.display = 'block';
+  resultDiv.innerHTML = '<div class="loading"><div class="spinner"></div><p>正在导入9个班级，请稍候...</p></div>';
+
+  const formData = new FormData();
+  formData.append('file', file);
+
+  try {
+    const res = await fetch('/api/classes/import-all', { method: 'POST', body: formData });
+    const data = await res.json();
+    if (data.success) {
+      let html = '<div class="alert alert-success" style="font-size:13px;line-height:1.8;">✅ 导入完成！<br>';
+      for (const [cls, count] of Object.entries(data.classes)) {
+        html += `📚 ${cls}: ${count} 名学生<br>`;
+      }
+      html += `<strong>共 ${data.total} 名学生</strong></div>`;
+      resultDiv.innerHTML = html;
+      loadStudents();
+      setTimeout(() => closeModal('importAllModal'), 3000);
+    } else {
+      resultDiv.innerHTML = `<div class="alert alert-danger">❌ ${data.error}</div>`;
+    }
+  } catch (e) {
+    resultDiv.innerHTML = `<div class="alert alert-danger">❌ 导入失败: ${e.message}</div>`;
+  }
+}
+
+// ============================================================
+// Toast
+// ============================================================
+function showToast(msg, type = 'info') {
+  const toast = document.createElement('div');
+  toast.className = `toast toast-${type}`;
+  toast.textContent = msg;
+  document.body.appendChild(toast);
+  setTimeout(() => toast.remove(), 3000);
+}
+</script>
+
+</body>
+</html>

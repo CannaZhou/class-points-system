@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>我的积分 - 班级积分系统</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .student-dashboard { max-width: 900px; margin: 0 auto; padding: 24px; }
+    .balance-card {
+      background: linear-gradient(135deg, #667EEA, #764BA2);
+      color: white; border-radius: 16px; padding: 36px; text-align: center;
+      margin-bottom: 24px; box-shadow: 0 10px 30px rgba(102,126,234,0.4);
+    }
+    .balance-card .greeting { font-size: 22px; margin-bottom: 4px; opacity: 0.95; }
+    .balance-card .class-badge { font-size: 14px; opacity: 0.7; margin-bottom: 16px; }
+    .balance-card .points-big { font-size: 64px; font-weight: 800; margin-bottom: 4px; line-height: 1; }
+    .balance-card .points-label { font-size: 16px; opacity: 0.8; }
+    .balance-card .subtitle { font-size: 14px; opacity: 0.65; margin-top: 12px; font-style: italic; }
+
+    .quick-actions { display: flex; gap: 12px; margin-bottom: 24px; }
+    .quick-actions .action-btn {
+      flex: 1; padding: 20px; border-radius: 12px; text-align: center;
+      background: white; box-shadow: var(--shadow); cursor: pointer;
+      transition: all 0.25s; text-decoration: none; color: var(--text);
+      border: none; font-family: inherit;
+    }
+    .quick-actions .action-btn:hover { transform: translateY(-3px); box-shadow: var(--shadow-lg); }
+    .quick-actions .action-btn .icon { font-size: 36px; margin-bottom: 8px; }
+    .quick-actions .action-btn .name { font-weight: 600; font-size: 15px; }
+    .quick-actions .action-btn .desc { font-size: 12px; color: var(--text-secondary); margin-top: 4px; }
+
+    .section-title { font-size: 18px; font-weight: 600; margin-bottom: 12px; }
+    .tx-list { background: white; border-radius: 12px; box-shadow: var(--shadow); overflow: hidden; }
+    .tx-item {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 14px 20px; border-bottom: 1px solid var(--bg);
+    }
+    .tx-item:last-child { border-bottom: none; }
+    .tx-item .tx-left { display: flex; align-items: center; gap: 12px; }
+    .tx-item .tx-icon { font-size: 24px; }
+    .tx-item .tx-info .tx-reason { font-size: 14px; font-weight: 500; }
+    .tx-item .tx-info .tx-time { font-size: 12px; color: var(--text-secondary); }
+    .tx-item .tx-amount { font-size: 18px; font-weight: 700; }
+    .tx-item .tx-amount.positive { color: var(--success); }
+    .tx-item .tx-amount.negative { color: var(--danger); }
+
+    .orders-section { margin-top: 24px; }
+    .order-mini-card {
+      background: white; border-radius: 8px; box-shadow: var(--shadow);
+      padding: 16px 20px; margin-bottom: 10px;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .order-mini-card .left { font-size: 14px; }
+    .order-mini-card .left .order-id { font-weight: 600; }
+    .order-mini-card .right { text-align: right; }
+    .order-mini-card .right .total { font-weight: 700; color: #FF6B6B; }
+    .order-mini-card .right .items-preview { font-size: 12px; color: var(--text-secondary); }
+  </style>
+</head>
+<body>
+
+<div class="shop-header" style="background:linear-gradient(135deg, #667EEA, #764BA2);">
+  <div class="logo">🎯 信息科技兑换系统</div>
+  <div class="nav">
+    <span style="font-size:14px;opacity:0.9;" id="headerStudentInfo"></span>
+    <a href="/student/shop">🛍️ 兑换商城</a>
+    <button onclick="logout()">🚪 退出</button>
+  </div>
+</div>
+
+<div class="student-dashboard">
+  <!-- Balance Card -->
+  <div class="balance-card">
+    <div class="greeting">👋 你好，<span id="studentName"></span></div>
+    <div class="class-badge" id="studentClass">2021级4班</div>
+    <div class="points-big" id="studentPoints">0</div>
+    <div class="points-label">当前积分</div>
+    <div class="subtitle">每一分都珍贵，愿你心怀感恩，保持努力 ✨</div>
+  </div>
+
+  <!-- Quick Actions -->
+  <div class="quick-actions">
+    <a href="/student/shop" class="action-btn">
+      <div class="icon">🛍️</div>
+      <div class="name">兑换商城</div>
+      <div class="desc">浏览商品，兑换好礼</div>
+    </a>
+    <a href="/student/shop" class="action-btn" onclick="document.getElementById('studentShopForm').submit();return false;">
+      <div class="icon">📋</div>
+      <div class="name">我的订单</div>
+      <div class="desc" id="orderCountBadge">查看兑换记录</div>
+    </a>
+    <button class="action-btn" onclick="refreshData()">
+      <div class="icon">🔄</div>
+      <div class="name">刷新数据</div>
+      <div class="desc">获取最新积分</div>
+    </button>
+  </div>
+
+  <!-- Messages -->
+  <div id="messageArea"></div>
+
+  <!-- Rules (loaded dynamically) -->
+  <div class="rules-box" id="rulesBox">
+    <div class="title">📜 温馨提示</div>
+    <p>💡 没兑换的积分不会清零，可以累积使用</p>
+    <p>⭐ 上学期发放的星星奖励可以回兑成积分，但实物灯不退不换</p>
+    <p>📅 本学期兑换的不可回兑</p>
+  </div>
+
+  <!-- Recent Transactions -->
+  <div class="section-title">📄 积分变动记录</div>
+  <div class="tx-list" id="transactionList">
+    <div class="loading"><div class="spinner"></div></div>
+  </div>
+
+  <!-- Orders -->
+  <div class="orders-section">
+    <div class="section-title">📦 我的订单</div>
+    <div id="ordersList">
+      <div class="loading"><div class="spinner"></div></div>
+    </div>
+  </div>
+</div>
+
+<script>
+let studentData = null;
+let refreshTimer = null;
+
+document.addEventListener('DOMContentLoaded', () => {
+  loadStudentData();
+  loadRules();
+  refreshTimer = setInterval(loadStudentData, 15000);
+});
+
+async function loadStudentData() {
+  try {
+    const res = await fetch('/api/student/me');
+    const data = await res.json();
+
+    if (!res.ok) {
+      // Session expired
+      window.location.href = '/student';
+      return;
+    }
+
+    studentData = data;
+    renderDashboard();
+  } catch (e) {
+    console.error('Failed to load student data', e);
+  }
+}
+
+function renderDashboard() {
+  if (!studentData) return;
+  const { student, transactions } = studentData;
+
+  document.getElementById('studentName').textContent = student.name;
+  document.getElementById('studentPoints').textContent = student.total_points.toFixed(1);
+  document.getElementById('headerStudentInfo').textContent = `👤 ${student.name}（${student.student_number}号）`;
+
+  // Transactions
+  const txList = document.getElementById('transactionList');
+  if (!transactions || transactions.length === 0) {
+    txList.innerHTML = '<div class="tx-item" style="justify-content:center;padding:32px;color:var(--text-secondary);"><div>📄 暂无积分记录</div></div>';
+  } else {
+    txList.innerHTML = transactions.slice(0, 50).map(t => {
+      const isPositive = t.amount > 0;
+      const typeIcon = t.type === 'add' ? '➕' : t.type === 'deduct' ? '➖' : t.type === 'redeem' ? '🛍️' : '↩️';
+      const typeLabel = t.type === 'add' ? '加分' : t.type === 'deduct' ? '减分' : t.type === 'redeem' ? '兑换' : '退款';
+      return `<div class="tx-item">
+        <div class="tx-left">
+          <div class="tx-icon">${typeIcon}</div>
+          <div class="tx-info">
+            <div class="tx-reason">${t.reason || typeLabel}</div>
+            <div class="tx-time">${t.created_at}</div>
+          </div>
+        </div>
+        <div class="tx-amount ${isPositive ? 'positive' : 'negative'}">
+          ${isPositive ? '+' : ''}${t.amount.toFixed(1)}
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  // Orders
+  loadOrders();
+}
+
+async function loadOrders() {
+  try {
+    const res = await fetch('/api/student/orders');
+    const orders = await res.json();
+    const container = document.getElementById('ordersList');
+    document.getElementById('orderCountBadge').textContent = orders.length > 0 ? `${orders.length} 个订单` : '查看兑换记录';
+
+    if (orders.length === 0) {
+      container.innerHTML = '<div class="order-mini-card" style="justify-content:center;padding:24px;color:var(--text-secondary);">📭 暂无订单</div>';
+      return;
+    }
+
+    container.innerHTML = orders.slice(0, 20).map(o => {
+      const itemsText = o.items.map(i => `${i.product_name}×${i.quantity}`).join('、');
+      return `<div class="order-mini-card">
+        <div class="left">
+          <span class="order-id">#${o.id}</span>
+          <span style="font-size:13px;color:var(--text-secondary);"> ${itemsText}</span>
+          <span class="badge ${o.status === 'shipped' ? 'badge-green' : 'badge-orange'}" style="margin-left:8px;">
+            ${o.status === 'shipped' ? '✅ 已发货' : '⏳ 待发货'}
+          </span>
+        </div>
+        <div class="right">
+          <div class="total">${o.total_points.toFixed(1)} 积分</div>
+          <div class="items-preview">${o.created_at}</div>
+        </div>
+      </div>`;
+    }).join('');
+  } catch (e) {
+    console.error('Load orders failed', e);
+  }
+}
+
+function refreshData() {
+  loadStudentData();
+  loadOrders();
+  showToast('已刷新数据', 'success');
+}
+
+async function logout() {
+  await fetch('/api/student/logout', { method: 'POST' });
+  window.location.href = '/student';
+}
+
+function showToast(msg, type = 'info') {
+  const toast = document.createElement('div');
+  toast.className = `toast toast-${type}`;
+  toast.textContent = msg;
+  document.body.appendChild(toast);
+  setTimeout(() => toast.remove(), 3000);
+}
+
+// ============================================================
+// Load Rules
+// ============================================================
+async function loadRules() {
+  try {
+    const res = await fetch('/api/settings/exchange_rules');
+    const data = await res.json();
+    if (data.value) {
+      document.getElementById('rulesBox').innerHTML = '<div class="title">📜 温馨提示</div>' + data.value.replace(/\n/g, '<br>');
+    }
+  } catch (e) { /* keep default */ }
+}
+</script>
+
+</body>
+</html>

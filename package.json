@@ -1,0 +1,12 @@
+{
+  "name": "class-points-system",
+  "version": "1.0.0",
+  "description": "班级积分兑换系统 - 零依赖，Node.js 24+ 内置SQLite",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "xlsx": "^0.18.5"
+  }
+}

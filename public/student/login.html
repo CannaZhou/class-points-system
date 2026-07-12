@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>学生登录 - 班级积分系统</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .login-page {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(135deg, #667EEA 0%, #764BA2 100%);
+      padding: 20px;
+    }
+    .login-card {
+      background: white;
+      border-radius: 16px;
+      padding: 40px;
+      width: 100%;
+      max-width: 400px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+      text-align: center;
+    }
+    .login-card .login-icon { font-size: 64px; margin-bottom: 12px; }
+    .login-card h1 { font-size: 24px; margin-bottom: 4px; }
+    .login-card .subtitle { color: var(--text-secondary); margin-bottom: 28px; font-size: 14px; line-height: 1.6; }
+    .login-card .form-group { text-align: left; }
+    .login-card .btn { width: 100%; padding: 14px; font-size: 16px; justify-content: center; }
+    .login-card .links { margin-top: 16px; font-size: 13px; color: var(--text-secondary); }
+    .login-card .links a { color: var(--primary); text-decoration: none; }
+    .login-card .teacher-link { margin-top: 12px; font-size: 13px; }
+    .login-card .teacher-link a { color: var(--text-secondary); text-decoration: none; }
+    .login-card .teacher-link a:hover { color: var(--primary); }
+    .login-error {
+      display: none;
+      background: #FFEBEE; color: #C62828; padding: 10px 14px;
+      border-radius: 6px; margin-bottom: 16px; font-size: 14px;
+    }
+  </style>
+</head>
+<body>
+<div class="login-page">
+  <div class="login-card">
+    <div class="login-icon">🎯</div>
+    <h1>信息科技兑换系统</h1>
+    <p class="subtitle">输入姓名和密码登录查看积分与兑换商品</p>
+
+    <div class="login-error" id="loginError"></div>
+
+    <div class="form-group">
+      <label>姓名</label>
+      <input type="text" id="studentName" class="form-control" placeholder="请输入你的姓名"
+             onkeydown="if(event.key==='Enter') document.getElementById('password').focus()">
+    </div>
+    <div class="form-group">
+      <label>密码</label>
+      <input type="password" id="password" class="form-control" placeholder="统一密码：123456"
+             onkeydown="if(event.key==='Enter') login()">
+    </div>
+
+    <button class="btn btn-primary btn-lg" onclick="login()" id="loginBtn">
+      🔑 登录
+    </button>
+
+    <div class="links">
+      <p>统一密码：<strong>123456</strong></p>
+    </div>
+  </div>
+</div>
+
+<script>
+async function login() {
+  const name = document.getElementById('studentName').value.trim();
+  const pw = document.getElementById('password').value;
+  const error = document.getElementById('loginError');
+  const btn = document.getElementById('loginBtn');
+
+  if (!name || !pw) {
+    error.textContent = '请输入姓名和密码';
+    error.style.display = 'block';
+    return;
+  }
+
+  error.style.display = 'none';
+  btn.disabled = true;
+  btn.textContent = '⏳ 登录中...';
+
+  try {
+    const res = await fetch('/api/student/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, password: pw })
+    });
+
+    const data = await res.json();
+
+    if (res.ok) {
+      // Save student info and redirect
+      sessionStorage.setItem('student', JSON.stringify(data));
+      window.location.href = '/student/dashboard';
+    } else {
+      error.textContent = data.error || '登录失败';
+      error.style.display = 'block';
+      btn.disabled = false;
+      btn.textContent = '🔑 登录';
+    }
+  } catch (e) {
+    error.textContent = '网络错误，请重试';
+    error.style.display = 'block';
+    btn.disabled = false;
+    btn.textContent = '🔑 登录';
+  }
+}
+</script>
+</body>
+</html>

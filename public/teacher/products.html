@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>商品管理 - 班级积分系统</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .product-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
+    .product-card {
+      background: white; border-radius: var(--radius-lg); box-shadow: var(--shadow);
+      overflow: hidden; transition: all 0.25s ease;
+    }
+    .product-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-lg); }
+    .product-card .emoji {
+      height: 100px; display: flex; align-items: center; justify-content: center;
+      font-size: 48px;
+    }
+    .product-card .body { padding: 16px; }
+    .product-card .body .name { font-weight: 600; font-size: 15px; margin-bottom: 4px; }
+    .product-card .body .category-tag { font-size: 12px; padding: 1px 8px; border-radius: 10px; display: inline-block; margin-bottom: 8px; }
+    .product-card .body .points-big { font-size: 24px; font-weight: 700; color: #FF6B6B; }
+    .product-card .body .unit { font-size: 13px; color: var(--text-secondary); }
+    .product-card .actions { display: flex; gap: 8px; margin-top: 10px; }
+    .category-section { margin-bottom: 28px; }
+    .category-section h3 { font-size: 18px; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 2px solid var(--bg); }
+    .color-picker { display: flex; gap: 4px; flex-wrap: wrap; }
+    .color-picker button {
+      width: 36px; height: 36px; border-radius: 50%; border: 2px solid transparent;
+      cursor: pointer; font-size: 18px; transition: all 0.15s;
+    }
+    .color-picker button.selected { border-color: var(--primary); transform: scale(1.15); }
+    .product-img { width: 100%; height: 100px; object-fit: cover; display: block; }
+  </style>
+</head>
+<body>
+
+<div class="app-header">
+  <div class="logo">
+    <span>🎯</span> 信息科技兑换系统
+  </div>
+  <div class="nav">
+    <a href="/teacher">📊 班级管理</a>
+    <a href="/teacher/products" class="active">🛍️ 商品管理</a>
+    <a href="/teacher/orders">📦 订单管理</a>
+    <button onclick="showRulesModal()">⚙️ 自定义规则</button>
+  </div>
+</div>
+
+<div class="container">
+  <div class="flex-between mb-4">
+    <h2>🛍️ 商品管理</h2>
+    <button class="btn btn-primary" onclick="showProductModal()">➕ 添加商品</button>
+  </div>
+
+  <!-- Rules reminder -->
+  <div class="rules-box">
+    <div class="title">📜 兑换规则</div>
+    积分会随物价改变<br>
+    世上从不缺昂贵的礼物，但你自己的努力让自己有更多的选择权，每一分都珍贵。心怀感恩，保持努力。<br><br>
+    ⚠️ <strong>提醒：</strong>仅上学期，发放的星星奖励可以回兑成积分，但实物灯不退不换。本学期兑换的不可回兑。
+  </div>
+
+  <!-- Category Filter -->
+  <div class="category-tabs" id="categoryFilter">
+    <button class="category-tab active" data-cat="all" onclick="filterCategory('all')">全部</button>
+    <button class="category-tab" data-cat="糖果类" onclick="filterCategory('糖果类')">🍬 糖果类</button>
+    <button class="category-tab" data-cat="文具类" onclick="filterCategory('文具类')">✏️ 文具类</button>
+    <button class="category-tab" data-cat="闪亮类" onclick="filterCategory('闪亮类')">✨ 闪亮类</button>
+  </div>
+
+  <!-- Products Grid -->
+  <div id="productsContainer"></div>
+</div>
+
+<!-- ============================================ -->
+<!-- Modal: Add/Edit Product -->
+<!-- ============================================ -->
+<div class="modal-overlay" id="productModal">
+  <div class="modal">
+    <h3 id="productModalTitle">➕ 添加商品</h3>
+    <input type="hidden" id="editProductId" value="">
+    <div class="form-group">
+      <label>商品名称</label>
+      <input type="text" id="productName" class="form-control" placeholder="如：彩虹糖">
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>分类</label>
+        <select id="productCategory" class="form-control">
+          <option value="糖果类">🍬 糖果类</option>
+          <option value="文具类">✏️ 文具类</option>
+          <option value="闪亮类">✨ 闪亮类</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>所需积分</label>
+        <input type="number" id="productPoints" class="form-control" placeholder="如：50" step="0.1">
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>单位（如：包/颗/个）</label>
+        <input type="text" id="productUnit" class="form-control" placeholder="包">
+      </div>
+      <div class="form-group">
+        <label>库存数量</label>
+        <input type="number" id="productStock" class="form-control" placeholder="留空或-1表示无限" step="1">
+        <span style="font-size:12px;color:var(--text-secondary);">留空或填 -1 表示不限量，填 0 表示已售罄</span>
+      </div>
+      <div class="form-group">
+        <label>Emoji图标（未上传图片时显示）</label>
+        <div class="color-picker" id="emojiPicker">
+          <button data-emoji="🍬" class="selected">🍬</button>
+          <button data-emoji="🍭">🍭</button>
+          <button data-emoji="🍊">🍊</button>
+          <button data-emoji="✏️">✏️</button>
+          <button data-emoji="📝">📝</button>
+          <button data-emoji="🌟">🌟</button>
+          <button data-emoji="📓">📓</button>
+          <button data-emoji="💡">💡</button>
+          <button data-emoji="⭐">⭐</button>
+          <button data-emoji="🔦">🔦</button>
+          <button data-emoji="✨">✨</button>
+          <button data-emoji="🎁">🎁</button>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>上传图片（可选）</label>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+          <input type="file" id="productImageInput" accept="image/jpeg,image/png,image/gif,image/webp" style="display:none" onchange="uploadProductImage(this.files[0])">
+          <button class="btn btn-outline btn-sm" onclick="document.getElementById('productImageInput').click()">📷 选择图片</button>
+          <button class="btn btn-outline btn-sm" onclick="clearProductImage()" id="clearImageBtn" style="display:none;">🗑️ 清除图片</button>
+          <input type="hidden" id="productImagePath" value="">
+        </div>
+        <div id="imagePreview" style="margin-top:8px;display:none;">
+          <img id="previewImg" style="max-width:160px;max-height:120px;border-radius:8px;border:1px solid var(--border);object-fit:cover;">
+        </div>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-outline" onclick="closeModal('productModal')">取消</button>
+      <button class="btn btn-primary" onclick="saveProduct()">💾 保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================ -->
+<!-- Modal: Edit Rules -->
+<!-- ============================================ -->
+<div class="modal-overlay" id="rulesModal">
+  <div class="modal" style="max-width: 600px;">
+    <h3>⚙️ 自定义兑换规则</h3>
+    <p style="font-size:13px;color:var(--text-secondary);margin-bottom:12px;">编辑后将在学生端商城和主页显示</p>
+    <div class="form-group">
+      <label>规则内容（支持换行）</label>
+      <textarea id="rulesText" class="form-control" rows="8" style="width:100%;resize:vertical;font-size:14px;line-height:1.8;" placeholder="请输入兑换规则..."></textarea>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-outline" onclick="closeModal('rulesModal')">取消</button>
+      <button class="btn btn-primary" onclick="saveRules()">💾 保存规则</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let allProducts = [];
+let currentFilter = 'all';
+const EMOJIS = {
+  '糖果类': '🍬',
+  '文具类': '✏️',
+  '闪亮类': '✨'
+};
+
+document.addEventListener('DOMContentLoaded', loadProducts);
+
+document.getElementById('productCategory').addEventListener('change', (e) => {
+  const cat = e.target.value;
+  const emojis = document.querySelectorAll('#emojiPicker button');
+  // Pick a default emoji for category
+  const catEmoji = EMOJIS[cat] || '📦';
+});
+
+async function loadProducts() {
+  try {
+    const res = await fetch('/api/products');
+    allProducts = await res.json();
+    renderProducts();
+  } catch (e) {
+    showToast('加载商品失败', 'error');
+  }
+}
+
+function renderProducts() {
+  const container = document.getElementById('productsContainer');
+  if (allProducts.length === 0) {
+    container.innerHTML = `<div class="empty-state"><div class="icon">📦</div><h3>暂无商品</h3><p>点击上方"添加商品"按钮添加</p></div>`;
+    return;
+  }
+
+  const filtered = currentFilter === 'all' ? allProducts : allProducts.filter(p => p.category === currentFilter);
+  if (filtered.length === 0) {
+    container.innerHTML = `<div class="empty-state"><div class="icon">🔍</div><h3>该分类暂无商品</h3></div>`;
+    return;
+  }
+
+  // Group by category
+  const groups = {};
+  filtered.forEach(p => {
+    if (!groups[p.category]) groups[p.category] = [];
+    groups[p.category].push(p);
+  });
+
+  container.innerHTML = Object.entries(groups).map(([cat, products]) => `
+    <div class="category-section">
+      <h3>${EMOJIS[cat] || '📦'} ${cat}</h3>
+      <div class="product-grid">
+        ${products.map(p => `
+          <div class="product-card">
+            ${p.image_path
+              ? `<img src="${p.image_path}" alt="${p.name}" class="product-img" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><div class="emoji" style="display:none;background:linear-gradient(135deg, ${cat === '糖果类' ? '#FCE4EC,#F8BBD0' : cat === '文具类' ? '#E3F2FD,#BBDEFB' : '#FFF3E0,#FFE0B2'});">${p.image_emoji || '📦'}</div>`
+              : `<div class="emoji" style="background: linear-gradient(135deg, ${cat === '糖果类' ? '#FCE4EC,#F8BBD0' : cat === '文具类' ? '#E3F2FD,#BBDEFB' : '#FFF3E0,#FFE0B2'});">${p.image_emoji || '📦'}</div>`
+            }
+            <div class="body">
+              <div class="name">${p.name}</div>
+              <span class="category-tag badge badge-purple">${p.category}</span>
+              <div style="margin:6px 0;">
+                <span class="points-big">${p.points}</span>
+                <span class="unit">积分/${p.unit || '个'}</span>
+                <br>
+                <span style="font-size:12px;color:${p.stock === 0 ? '#FF4D4F' : p.stock > 0 && p.stock <= 10 ? '#FAAD14' : 'var(--text-secondary)'};">
+                  ${p.stock === -1 ? '📦 无限' : p.stock === 0 ? '❌ 已售罄' : '📦 库存: ' + p.stock}
+                </span>
+              </div>
+              <div class="actions">
+                <button class="btn btn-outline btn-sm" onclick="editProduct(${p.id})">✏️ 编辑</button>
+                <button class="btn btn-danger btn-sm" onclick="deleteProduct(${p.id})">🗑️ 删除</button>
+              </div>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+  `).join('');
+}
+
+function filterCategory(cat) {
+  currentFilter = cat;
+  document.querySelectorAll('.category-tab').forEach(t => t.classList.toggle('active', t.dataset.cat === cat));
+  renderProducts();
+}
+
+// ============================================================
+// CRUD Products
+// ============================================================
+function showProductModal(product = null) {
+  document.getElementById('editProductId').value = product ? product.id : '';
+  document.getElementById('productModalTitle').textContent = product ? '✏️ 编辑商品' : '➕ 添加商品';
+  document.getElementById('productName').value = product ? product.name : '';
+  document.getElementById('productCategory').value = product ? product.category : '糖果类';
+  document.getElementById('productPoints').value = product ? product.points : '';
+  document.getElementById('productUnit').value = product ? (product.unit || '') : '';
+  document.getElementById('productStock').value = product ? (product.stock >= 0 ? product.stock : '') : '';
+
+  // Select the emoji
+  document.querySelectorAll('#emojiPicker button').forEach(b => {
+    b.classList.toggle('selected', b.dataset.emoji === (product ? product.image_emoji : '🍬'));
+  });
+
+  // Handle image preview
+  const imagePath = product ? (product.image_path || '') : '';
+  document.getElementById('productImagePath').value = imagePath;
+  const preview = document.getElementById('imagePreview');
+  const clearBtn = document.getElementById('clearImageBtn');
+  if (imagePath) {
+    document.getElementById('previewImg').src = imagePath;
+    preview.style.display = 'block';
+    clearBtn.style.display = 'inline-block';
+  } else {
+    preview.style.display = 'none';
+    clearBtn.style.display = 'none';
+  }
+
+  document.getElementById('productModal').classList.add('active');
+}
+
+// Emoji picker interaction
+document.getElementById('emojiPicker').addEventListener('click', (e) => {
+  const btn = e.target.closest('button');
+  if (!btn) return;
+  document.querySelectorAll('#emojiPicker button').forEach(b => b.classList.remove('selected'));
+  btn.classList.add('selected');
+});
+
+function getSelectedEmoji() {
+  const sel = document.querySelector('#emojiPicker .selected');
+  return sel ? sel.dataset.emoji : '📦';
+}
+
+async function saveProduct() {
+  const id = document.getElementById('editProductId').value;
+  const name = document.getElementById('productName').value.trim();
+  const category = document.getElementById('productCategory').value;
+  const points = parseFloat(document.getElementById('productPoints').value);
+  const unit = document.getElementById('productUnit').value.trim();
+  const image_emoji = getSelectedEmoji();
+  const stockVal = document.getElementById('productStock').value.trim();
+  const stock = stockVal === '' || stockVal === '-' ? -1 : parseInt(stockVal);
+
+  if (!name || !points || points <= 0) { showToast('请填写完整信息', 'warning'); return; }
+
+  try {
+    const image_path = document.getElementById('productImagePath').value;
+    const body = { name, category, points, unit, image_emoji, image_path, stock };
+    let res;
+    if (id) {
+      body.active = 1;
+      res = await fetch(`/api/products/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+    } else {
+      res = await fetch('/api/products', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+    }
+    if (!res.ok) { const d = await res.json(); throw new Error(d.error); }
+    showToast(id ? '✅ 更新成功' : '✅ 添加成功', 'success');
+    closeModal('productModal');
+    loadProducts();
+  } catch (e) {
+    showToast('保存失败: ' + e.message, 'error');
+  }
+}
+
+// Image upload
+async function uploadProductImage(file) {
+  if (!file) return;
+  if (file.size > 2 * 1024 * 1024) { showToast('图片不能超过 2MB', 'warning'); return; }
+  const allowed = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+  if (!allowed.includes(file.type)) { showToast('仅支持 JPG/PNG/GIF/WebP 格式', 'warning'); return; }
+
+  const formData = new FormData();
+  formData.append('file', file);
+
+  try {
+    const res = await fetch('/api/upload/product-image', { method: 'POST', body: formData });
+    const data = await res.json();
+    if (data.success) {
+      document.getElementById('productImagePath').value = data.url;
+      document.getElementById('previewImg').src = data.url;
+      document.getElementById('imagePreview').style.display = 'block';
+      document.getElementById('clearImageBtn').style.display = 'inline-block';
+      showToast('✅ 图片已上传', 'success');
+    } else {
+      throw new Error(data.error);
+    }
+  } catch (e) {
+    showToast('上传失败: ' + e.message, 'error');
+  }
+}
+
+function clearProductImage() {
+  document.getElementById('productImagePath').value = '';
+  document.getElementById('imagePreview').style.display = 'none';
+  document.getElementById('clearImageBtn').style.display = 'none';
+  showToast('已清除图片', 'info');
+}
+
+async function editProduct(id) {
+  const product = allProducts.find(p => p.id === id);
+  if (product) showProductModal(product);
+}
+
+async function deleteProduct(id) {
+  if (!confirm('确认删除该商品？')) return;
+  try {
+    await fetch(`/api/products/${id}`, { method: 'DELETE' });
+    showToast('已删除', 'success');
+    loadProducts();
+  } catch (e) {
+    showToast('删除失败', 'error');
+  }
+}
+
+// ============================================================
+// Rules Editor
+// ============================================================
+async function showRulesModal() {
+  try {
+    const res = await fetch('/api/settings/exchange_rules');
+    const data = await res.json();
+    document.getElementById('rulesText').value = data.value || '';
+  } catch (e) {
+    document.getElementById('rulesText').value = '';
+  }
+  document.getElementById('rulesModal').classList.add('active');
+}
+
+async function saveRules() {
+  const value = document.getElementById('rulesText').value.trim();
+  try {
+    const res = await fetch('/api/settings/exchange_rules', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ value })
+    });
+    if (res.ok) {
+      showToast('✅ 规则已保存', 'success');
+      closeModal('rulesModal');
+    } else {
+      throw new Error('保存失败');
+    }
+  } catch (e) {
+    showToast('❌ ' + e.message, 'error');
+  }
+}
+
+// ============================================================
+// Modal helpers
+// ============================================================
+function closeModal(id) {
+  document.getElementById(id).classList.remove('active');
+}
+
+function showToast(msg, type = 'info') {
+  const toast = document.createElement('div');
+  toast.className = `toast toast-${type}`;
+  toast.textContent = msg;
+  document.body.appendChild(toast);
+  setTimeout(() => toast.remove(), 3000);
+}
+</script>
+
+</body>
+</html>

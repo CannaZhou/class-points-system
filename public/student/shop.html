@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>兑换商城 - 班级积分系统</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .shop-header {
+      background: linear-gradient(135deg, #FF6B6B, #FF8E53);
+      color: white; padding: 16px 24px; display: flex;
+      align-items: center; justify-content: space-between;
+      position: sticky; top: 0; z-index: 100;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+    }
+    .shop-header .user-info { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+    .cart-btn-wrap { position: relative; }
+    .cart-badge {
+      position: absolute; top: -6px; right: -6px;
+      background: #FF4757; color: white; border-radius: 50%;
+      width: 20px; height: 20px; font-size: 11px;
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 700; display: none;
+    }
+    .cart-badge.show { display: flex; }
+    .shop-page { max-width: 1400px; margin: 0 auto; padding: 20px; }
+    .shop-layout {
+      display: grid; grid-template-columns: 1fr 380px; gap: 20px;
+    }
+    .product-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px;
+    }
+    .product-card {
+      background: white; border-radius: 12px; box-shadow: var(--shadow);
+      overflow: hidden; transition: all 0.25s ease; cursor: pointer;
+    }
+    .product-card:hover { transform: translateY(-4px); box-shadow: var(--shadow-lg); }
+    .product-card .emoji-box {
+      height: 140px; display: flex; align-items: center; justify-content: center;
+      font-size: 56px;
+    }
+    .product-card .product-info { padding: 14px; }
+    .product-card .product-info .name { font-weight: 600; font-size: 15px; margin-bottom: 4px; }
+    .product-card .product-info .cat-tag {
+      display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 10px; margin-bottom: 8px;
+    }
+    .product-card .product-info .price-row {
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .product-card .product-info .price-row .points {
+      font-size: 18px; font-weight: 700; color: #FF6B6B;
+    }
+    .product-card .product-info .price-row .unit { font-size: 12px; color: var(--text-secondary); }
+    .product-card .product-info .price-row .add-btn {
+      width: 34px; height: 34px; border-radius: 50%;
+      border: 2px solid var(--primary); background: white; color: var(--primary);
+      font-size: 18px; cursor: pointer; display: flex;
+      align-items: center; justify-content: center; transition: all 0.2s;
+    }
+    .product-card .product-info .price-row .add-btn:hover { background: var(--primary); color: white; }
+    .product-card .product-info .price-row .qty-inline {
+      display: flex; align-items: center; gap: 6px;
+    }
+    .product-card .product-info .price-row .qty-inline .qty-num {
+      font-size: 14px; font-weight: 700; min-width: 24px; text-align: center; color: var(--primary);
+    }
+    .product-card .product-info .price-row .qty-inline .qty-btn {
+      width: 28px; height: 28px; border-radius: 50%;
+      border: 1.5px solid var(--border); background: white; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; font-size: 14px;
+    }
+    .product-card .product-info .price-row .qty-inline .qty-btn:hover { border-color: var(--primary); color: var(--primary); }
+    .cart-sidebar {
+      background: white; border-radius: 12px; box-shadow: var(--shadow);
+      padding: 20px; position: sticky; top: 84px;
+      max-height: calc(100vh - 100px); display: flex; flex-direction: column;
+    }
+    .cart-sidebar h3 { font-size: 18px; margin-bottom: 12px; padding-bottom: 12px; border-bottom: 2px solid var(--bg); }
+    .cart-items { flex: 1; overflow-y: auto; min-height: 80px; }
+    .cart-item {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 0; border-bottom: 1px solid var(--bg);
+    }
+    .cart-item .ci-info { flex: 1; }
+    .cart-item .ci-name { font-size: 14px; font-weight: 500; }
+    .cart-item .ci-price { font-size: 13px; color: #FF6B6B; font-weight: 600; }
+    .cart-item .ci-emoji { font-size: 20px; margin-right: 8px; }
+    .cart-item .qty-ctrl { display: flex; align-items: center; gap: 6px; }
+    .cart-item .qty-ctrl button {
+      width: 26px; height: 26px; border-radius: 50%;
+      border: 1px solid var(--border); background: white; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .cart-item .qty-ctrl button:hover { border-color: var(--primary); color: var(--primary); }
+    .cart-item .qty-ctrl .qty { font-size: 14px; font-weight: 600; min-width: 20px; text-align: center; }
+    .cart-empty {
+      text-align: center; padding: 40px 0; color: var(--text-secondary);
+    }
+    .cart-empty .icon { font-size: 48px; margin-bottom: 8px; }
+    .cart-footer { padding-top: 16px; border-top: 2px solid var(--bg); }
+    .cart-footer .total-row {
+      display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;
+    }
+    .cart-footer .total-row .label { font-size: 14px; color: var(--text-secondary); }
+    .cart-footer .total-row .amount { font-size: 24px; font-weight: 700; color: #FF6B6B; }
+    .cart-footer .balance-info { font-size: 13px; color: var(--text-secondary); margin-bottom: 12px; }
+    .cart-footer .my-balance { display: flex; justify-content: space-between; font-size: 13px; color: var(--primary); font-weight: 600; }
+    .checkout-msg {
+      display: none; padding: 10px 14px; border-radius: 6px;
+      margin: 10px 0; font-size: 14px; font-weight: 500; text-align: center;
+    }
+    .checkout-msg.success { display: block; background: #E8F5E9; color: #2E7D32; border: 1px solid #A5D6A7; }
+    .checkout-msg.error { display: block; background: #FFEBEE; color: #C62828; border: 1px solid #EF9A9A; }
+    .checkout-msg.warning { display: block; background: #FFF8E1; color: #F57F17; border: 1px solid #FFE082; }
+    .checkout-msg.loading { display: block; background: #E3F2FD; color: #1565C0; }
+
+    .product-img-student { width: 100%; height: 140px; object-fit: cover; border-radius: 12px 12px 0 0; display: block; }
+    .notice-bar {
+      background: linear-gradient(135deg, #FFF8E1, #FFF3E0);
+      border: 1px solid #FFE0B2; border-radius: 10px;
+      padding: 14px 18px; margin-bottom: 20px; font-size: 13px; line-height: 1.8;
+    }
+    .notice-bar strong { color: #E65100; }
+
+    @media (max-width: 900px) {
+      .shop-layout { grid-template-columns: 1fr; }
+      .cart-sidebar { position: static; max-height: none; }
+    }
+    @media (max-width: 600px) {
+      .product-grid { grid-template-columns: repeat(2, 1fr); }
+      .product-card .emoji-box { height: 100px; font-size: 40px; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="shop-header">
+  <div class="logo">🎯 信息科技兑换系统</div>
+  <div style="display:flex;align-items:center;gap:12px;">
+    <div class="user-info">
+      <span id="userName"></span>
+      <span style="opacity:0.8;">|</span>
+      <span style="font-weight:700;">💰 <span id="userPoints">0</span> 积分</span>
+    </div>
+    <div class="cart-btn-wrap">
+      <button class="btn" style="background:rgba(255,255,255,0.2);border:1px solid rgba(255,255,255,0.3);color:white;padding:6px 14px;border-radius:20px;cursor:pointer;font-family:inherit;" onclick="toggleCart()">
+        🛒 购物车 <span class="cart-badge" id="cartBadge">0</span>
+      </button>
+    </div>
+    <a href="/student/dashboard" style="color:white;text-decoration:none;padding:6px 14px;border:1px solid rgba(255,255,255,0.3);border-radius:20px;font-size:13px;">📊 我的主页</a>
+    <button onclick="logout()" style="color:white;background:transparent;border:1px solid rgba(255,255,255,0.3);padding:6px 14px;border-radius:20px;cursor:pointer;font-size:13px;font-family:inherit;">🚪 退出</button>
+  </div>
+</div>
+
+<div class="shop-page">
+  <!-- Notice (loaded dynamically) -->
+  <div class="notice-bar" id="noticeBar">
+    <strong>📜 温馨提示</strong><br>
+    💡 没兑换的积分不会清零，可以累积使用<br>
+    ⭐ 上学期发放的星星奖励可以回兑成积分，但实物灯不退不换。本学期兑换的不可回兑。<br>
+    💪 每一分都珍贵，愿你心怀感恩，保持努力！
+  </div>
+
+  <div class="shop-layout">
+    <!-- Left: Products -->
+    <div>
+      <!-- Category tabs -->
+      <div class="category-tabs" id="categoryTabs">
+        <button class="category-tab active" onclick="filterCategory('all')">📋 全部</button>
+        <button class="category-tab" onclick="filterCategory('糖果类')">🍬 糖果</button>
+        <button class="category-tab" onclick="filterCategory('文具类')">✏️ 文具</button>
+        <button class="category-tab" onclick="filterCategory('闪亮类')">✨ 闪亮</button>
+      </div>
+      <!-- Products grid -->
+      <div class="product-grid" id="productGrid">
+        <div class="loading"><div class="spinner"></div><p style="margin-top:12px;">加载商品中...</p></div>
+      </div>
+    </div>
+
+    <!-- Right: Cart -->
+    <div class="cart-sidebar" id="cartSidebar">
+      <h3>🛒 购物车</h3>
+      <div class="cart-items" id="cartItems">
+        <div class="cart-empty">
+          <div class="icon">🛒</div>
+          <p>购物车还是空的</p>
+          <p style="font-size:13px;">点击商品上的 + 加入购物车</p>
+        </div>
+      </div>
+      <div class="cart-footer" id="cartFooter" style="display:none;">
+        <div class="my-balance">
+          <span>我的余额</span>
+          <span>💰 <span id="cartBalance">0</span> 积分</span>
+        </div>
+        <div class="total-row">
+          <span class="label">合计</span>
+          <span class="amount"><span id="cartTotal">0</span> 积分</span>
+        </div>
+        <div class="balance-info" id="balanceInfo"></div>
+        <div class="checkout-msg" id="checkoutMsg"></div>
+        <button class="btn btn-primary btn-lg" style="width:100%;justify-content:center;" onclick="checkBalance()" id="checkoutBtn">
+          🔍 检查余额
+        </button>
+        <button class="btn btn-success btn-lg" style="width:100%;justify-content:center;display:none;" onclick="submitOrder()" id="confirmBtn">
+          ✅ 确认兑换
+        </button>
+        <button class="btn btn-outline btn-sm" style="width:100%;justify-content:center;margin-top:8px;" onclick="clearCart()">
+          🗑️ 清空购物车
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// State
+// ============================================================
+let allProducts = [];
+let currentCategory = 'all';
+let cart = {}; // { productId: { product, quantity } }
+let myBalance = 0;
+let studentInfo = null;
+
+// ============================================================
+// Init
+// ============================================================
+document.addEventListener('DOMContentLoaded', async () => {
+  // Check login
+  try {
+    const res = await fetch('/api/student/me');
+    if (!res.ok) { window.location.href = '/student'; return; }
+    const data = await res.json();
+    studentInfo = data.student;
+    myBalance = data.student.total_points;
+    document.getElementById('userName').textContent = `👤 ${data.student.name}（${data.student.student_number}号）`;
+    document.getElementById('userPoints').textContent = myBalance.toFixed(1);
+  } catch (e) {
+    window.location.href = '/student';
+    return;
+  }
+
+  // Load rules
+  loadRules();
+
+  // Load cart from sessionStorage
+  loadCartFromStorage();
+
+  // Load products
+  await loadProducts();
+  renderProducts();
+  renderCart();
+});
+
+// ============================================================
+// Products
+// ============================================================
+async function loadProducts() {
+  try {
+    const res = await fetch('/api/products');
+    allProducts = await res.json();
+  } catch (e) {
+    document.getElementById('productGrid').innerHTML = '<div class="empty-state"><div class="icon">❌</div><h3>加载失败</h3><p>请检查网络连接</p></div>';
+  }
+}
+
+function renderProducts() {
+  const grid = document.getElementById('productGrid');
+  const filtered = currentCategory === 'all'
+    ? allProducts
+    : allProducts.filter(p => p.category === currentCategory);
+
+  if (filtered.length === 0) {
+    grid.innerHTML = `<div class="empty-state"><div class="icon">📦</div><h3>暂无商品</h3></div>`;
+    return;
+  }
+
+  grid.innerHTML = filtered.map(p => {
+    const inCart = cart[p.id];
+    const qty = inCart ? inCart.quantity : 0;
+    const bgClass = p.category === '糖果类' ? 'candy' : p.category === '文具类' ? 'stationery' : 'light';
+    const bgColor = p.category === '糖果类' ? '#FCE4EC,#F8BBD0' : p.category === '文具类' ? '#E3F2FD,#BBDEFB' : '#FFF3E0,#FFE0B2';
+
+    const hasImg = p.image_path ? true : false;
+    const isOutOfStock = p.stock === 0;
+    const stockLimited = p.stock > 0;
+    const showStockLabel = p.stock === -1 ? '' : (p.stock === 0 ? '已售罄' : '剩余' + p.stock);
+    return `<div class="product-card" onclick="${isOutOfStock ? '' : 'addToCart(' + p.id + ')'}" style="${isOutOfStock ? 'opacity:0.7;' : ''}">
+      ${hasImg
+        ? `<img src="${p.image_path}" alt="${p.name}" class="product-img-student" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><div class="emoji-box" style="display:none;background:linear-gradient(135deg, ${bgColor});">${p.image_emoji || '📦'}</div>`
+        : `<div class="emoji-box" style="background:linear-gradient(135deg, ${bgColor});">${p.image_emoji || '📦'}</div>`
+      }
+      <div class="product-info">
+        <div class="name">${p.name}</div>
+        <span class="cat-tag badge badge-purple">${p.category}</span>
+        <div style="font-size:11px;color:${isOutOfStock ? '#FF4D4F' : stockLimited ? '#FAAD14' : 'var(--text-secondary)'};margin-bottom:2px;">${showStockLabel}</div>
+        <div class="price-row">
+          <div>
+            <span class="points">${p.points}</span>
+            <span class="unit"> 积分/${p.unit || '个'}</span>
+          </div>
+          ${isOutOfStock
+            ? `<span style="font-size:11px;color:#FF4D4F;font-weight:600;">已售罄</span>`
+            : qty === 0
+              ? `<button class="add-btn" onclick="event.stopPropagation();addToCart(${p.id})">+</button>`
+              : `<div class="qty-inline" onclick="event.stopPropagation();">
+                  <button class="qty-btn" onclick="updateCartQty(${p.id}, ${qty - 1})">−</button>
+                <span class="qty-num">${qty}</span>
+                <button class="qty-btn" onclick="updateCartQty(${p.id}, ${qty + 1})">+</button>
+              </div>`}
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function filterCategory(cat) {
+  currentCategory = cat;
+  document.querySelectorAll('.category-tab').forEach(t => t.classList.toggle('active', t.textContent.includes(cat === 'all' ? '全部' : cat)));
+  renderProducts();
+}
+
+// ============================================================
+// Cart
+// ============================================================
+function addToCart(productId) {
+  const product = allProducts.find(p => p.id === productId);
+  if (!product) return;
+  if (product.stock === 0) { showToast('❌ ' + product.name + ' 已售罄', 'error'); return; }
+
+  const inCart = cart[productId] ? cart[productId].quantity : 0;
+  if (product.stock > 0 && inCart >= product.stock) {
+    showToast('⚠️ ' + product.name + ' 库存不足（剩余 ' + product.stock + '）', 'warning');
+    return;
+  }
+
+  if (cart[productId]) {
+    cart[productId].quantity++;
+  } else {
+    cart[productId] = { product, quantity: 1 };
+  }
+  saveCartToStorage();
+  renderProducts();
+  renderCart();
+  showToast(`已添加 ${product.name} 到购物车`, 'success');
+}
+
+function updateCartQty(productId, newQty) {
+  if (newQty <= 0) {
+    delete cart[productId];
+  } else {
+    // Check stock when increasing
+    if (cart[productId] && newQty > cart[productId].quantity && cart[productId].product.stock > 0) {
+      if (newQty > cart[productId].product.stock) {
+        showToast('⚠️ ' + cart[productId].product.name + ' 库存不足（剩余 ' + cart[productId].product.stock + '）', 'warning');
+        return;
+      }
+    }
+    cart[productId].quantity = newQty;
+  }
+  saveCartToStorage();
+  renderProducts();
+  renderCart();
+}
+
+function removeFromCart(productId) {
+  delete cart[productId];
+  saveCartToStorage();
+  renderProducts();
+  renderCart();
+}
+
+function clearCart() {
+  if (Object.keys(cart).length === 0) return;
+  if (!confirm('确认清空购物车？')) return;
+  cart = {};
+  saveCartToStorage();
+  renderProducts();
+  renderCart();
+  document.getElementById('checkoutMsg').style.display = 'none';
+  showToast('购物车已清空', 'info');
+}
+
+function getCartTotal() {
+  return Object.values(cart).reduce((sum, item) => sum + item.product.points * item.quantity, 0);
+}
+
+function getCartCount() {
+  return Object.values(cart).reduce((sum, item) => sum + item.quantity, 0);
+}
+
+function renderCart() {
+  const container = document.getElementById('cartItems');
+  const footer = document.getElementById('cartFooter');
+  const badge = document.getElementById('cartBadge');
+  const total = getCartTotal();
+  const count = getCartCount();
+  const checkoutMsg = document.getElementById('checkoutMsg');
+  const checkoutBtn = document.getElementById('checkoutBtn');
+  const confirmBtn = document.getElementById('confirmBtn');
+
+  // Badge
+  if (count > 0) {
+    badge.textContent = count;
+    badge.style.display = 'flex';
+  } else {
+    badge.style.display = 'none';
+  }
+
+  // Items
+  const entries = Object.entries(cart);
+  if (entries.length === 0) {
+    container.innerHTML = `<div class="cart-empty"><div class="icon">🛒</div><p>购物车还是空的</p><p style="font-size:13px;">点击商品上的 + 加入购物车</p></div>`;
+    footer.style.display = 'none';
+    return;
+  }
+
+  footer.style.display = 'block';
+  container.innerHTML = entries.map(([id, item]) => `
+    <div class="cart-item">
+      <div class="flex-center">
+        <span class="ci-emoji">${item.product.image_emoji || '📦'}</span>
+        <div class="ci-info">
+          <div class="ci-name">${item.product.name}</div>
+          <div class="ci-price">${(item.product.points * item.quantity).toFixed(1)} 积分</div>
+        </div>
+      </div>
+      <div class="qty-ctrl">
+        <button onclick="updateCartQty(${id}, ${item.quantity - 1})">−</button>
+        <span class="qty">${item.quantity}</span>
+        <button onclick="updateCartQty(${id}, ${item.quantity + 1})">+</button>
+      </div>
+    </div>
+  `).join('');
+
+  // Footer
+  document.getElementById('cartTotal').textContent = total.toFixed(1);
+  document.getElementById('cartBalance').textContent = myBalance.toFixed(1);
+  document.getElementById('balanceInfo').textContent = Object.keys(cart).length + ' 种商品，共 ' + count + ' 件';
+
+  // Reset checkout state
+  checkoutMsg.style.display = 'none';
+  checkoutMsg.className = 'checkout-msg';
+  checkoutBtn.style.display = 'block';
+  confirmBtn.style.display = 'none';
+}
+
+function toggleCart() {
+  const sidebar = document.getElementById('cartSidebar');
+  if (window.innerWidth <= 900) {
+    sidebar.scrollIntoView({ behavior: 'smooth' });
+  }
+}
+
+// ============================================================
+// Checkout
+// ============================================================
+async function checkBalance() {
+  const msg = document.getElementById('checkoutMsg');
+  const checkoutBtn = document.getElementById('checkoutBtn');
+  const confirmBtn = document.getElementById('confirmBtn');
+  const items = Object.entries(cart).map(([id, item]) => ({ product_id: parseInt(id), quantity: item.quantity }));
+
+  if (items.length === 0) {
+    msg.className = 'checkout-msg warning';
+    msg.textContent = '⚠️ 购物车是空的，请先添加商品';
+    msg.style.display = 'block';
+    return;
+  }
+
+  msg.className = 'checkout-msg loading';
+  msg.textContent = '⏳ 正在检查余额...';
+  msg.style.display = 'block';
+  checkoutBtn.disabled = true;
+
+  try {
+    const res = await fetch('/api/student/checkout', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ items })
+    });
+
+    const data = await res.json();
+
+    if (res.ok) {
+      myBalance = data.balance;
+      document.getElementById('userPoints').textContent = myBalance.toFixed(1);
+      document.getElementById('cartBalance').textContent = myBalance.toFixed(1);
+
+      if (data.sufficient) {
+        msg.className = 'checkout-msg success';
+        msg.innerHTML = `✅ <strong>余额充足</strong>（当前积分：${myBalance.toFixed(1)}，所需积分：${data.totalPoints.toFixed(1)}）<br>请确认订单`;
+        checkoutBtn.style.display = 'none';
+        confirmBtn.style.display = 'flex';
+        showToast('余额充足，可以兑换！', 'success');
+      } else {
+        msg.className = 'checkout-msg error';
+        msg.innerHTML = `❌ <strong>余额不足</strong>（当前积分：${myBalance.toFixed(1)}，所需积分：${data.totalPoints.toFixed(1)}，<span style="color:#E65100;font-weight:700;">还差 ${data.shortfall.toFixed(1)} 积分</span>）<br>请重新调整商品`;
+        checkoutBtn.style.display = 'block';
+        checkoutBtn.textContent = '🔄 重新检查余额';
+        confirmBtn.style.display = 'none';
+      }
+    } else {
+      throw new Error(data.error);
+    }
+  } catch (e) {
+    msg.className = 'checkout-msg error';
+    msg.textContent = '❌ ' + (e.message || '检查失败，请重试');
+    msg.style.display = 'block';
+    checkoutBtn.style.display = 'block';
+    confirmBtn.style.display = 'none';
+  } finally {
+    checkoutBtn.disabled = false;
+  }
+}
+
+async function submitOrder() {
+  const items = Object.entries(cart).map(([id, item]) => ({ product_id: parseInt(id), quantity: item.quantity }));
+  const msg = document.getElementById('checkoutMsg');
+  const confirmBtn = document.getElementById('confirmBtn');
+
+  msg.className = 'checkout-msg loading';
+  msg.textContent = '⏳ 正在提交订单...';
+  msg.style.display = 'block';
+  confirmBtn.disabled = true;
+
+  try {
+    const res = await fetch('/api/student/orders', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ items })
+    });
+
+    const data = await res.json();
+
+    if (res.ok) {
+      myBalance = data.remaining_points;
+      document.getElementById('userPoints').textContent = myBalance.toFixed(1);
+      document.getElementById('cartBalance').textContent = myBalance.toFixed(1);
+
+      // Build order summary from cart
+      const orderItemsHtml = Object.entries(cart).map(([id, item]) =>
+        `<tr><td style="padding:3px 6px;">${item.product.image_emoji || '📦'} ${item.product.name}</td><td style="padding:3px 6px;text-align:center;">${item.quantity}</td><td style="padding:3px 6px;text-align:right;">${(item.product.points * item.quantity).toFixed(1)}</td></tr>`
+      ).join('');
+      const totalSpent = getCartTotal();
+
+      msg.className = 'checkout-msg success';
+      msg.innerHTML = `
+        <div style="text-align:left;">
+          <div style="text-align:center;margin-bottom:10px;">
+            <span style="font-size:26px;">🎉</span>
+            <div style="font-size:16px;font-weight:700;margin:4px 0;">订单提交成功！</div>
+            <div style="font-size:13px;color:#555;">订单号 <strong>#${data.order_id}</strong></div>
+          </div>
+          <table style="width:100%;font-size:13px;border-collapse:collapse;">
+            <thead><tr style="border-bottom:1px solid #ccc;">
+              <th style="padding:4px 6px;text-align:left;">商品</th>
+              <th style="padding:4px 6px;text-align:center;">数量</th>
+              <th style="padding:4px 6px;text-align:right;">小计</th>
+            </tr></thead>
+            <tbody>${orderItemsHtml}</tbody>
+            <tfoot><tr style="border-top:1px solid #ccc;font-weight:600;">
+              <td style="padding:6px;" colspan="2">合计</td>
+              <td style="padding:6px;text-align:right;color:#FF6B6B;">${totalSpent.toFixed(1)} 积分</td>
+            </tr></tfoot>
+          </table>
+          <div style="text-align:center;margin-top:8px;font-size:13px;">
+            💰 剩余积分：<strong>${data.remaining_points.toFixed(1)}</strong><br>
+            <span style="font-size:12px;color:#555;">⏳ 请等待老师发货 🙌</span>
+          </div>
+        </div>
+      `;
+      showToast('🎉 兑换成功！等待老师发货', 'success');
+
+      // Clear cart on success
+      cart = {};
+      saveCartToStorage();
+      renderProducts();
+      renderCart();
+    } else {
+      throw new Error(data.error || '提交失败');
+    }
+  } catch (e) {
+    msg.className = 'checkout-msg error';
+    msg.textContent = '❌ ' + e.message;
+    msg.style.display = 'block';
+  } finally {
+    confirmBtn.disabled = false;
+    confirmBtn.style.display = 'none';
+    document.getElementById('checkoutBtn').style.display = 'block';
+  }
+}
+
+// ============================================================
+// Cart Persistence
+// ============================================================
+function saveCartToStorage() {
+  try {
+    sessionStorage.setItem('shopCart', JSON.stringify(cart));
+  } catch (e) {}
+}
+
+function loadCartFromStorage() {
+  try {
+    const saved = sessionStorage.getItem('shopCart');
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      // Re-link product references
+      cart = {};
+      // We'll populate after products load
+      // Store raw data and remap after products load
+      window._savedCart = parsed;
+    }
+  } catch (e) {}
+}
+
+// Remap cart after products load
+const origLoadProducts = loadProducts;
+loadProducts = async function() {
+  await origLoadProducts.call(this);
+  // Remap saved cart
+  if (window._savedCart) {
+    for (const [idStr, item] of Object.entries(window._savedCart)) {
+      const pid = parseInt(idStr);
+      const product = allProducts.find(p => p.id === pid);
+      if (product && item.quantity > 0) {
+        cart[pid] = { product, quantity: item.quantity };
+      }
+    }
+    window._savedCart = null;
+    renderCart();
+    renderProducts();
+  }
+};
+
+// ============================================================
+// Logout
+// ============================================================
+async function logout() {
+  await fetch('/api/student/logout', { method: 'POST' });
+  window.location.href = '/student';
+}
+
+// ============================================================
+// Load Rules
+// ============================================================
+async function loadRules() {
+  try {
+    const res = await fetch('/api/settings/exchange_rules');
+    const data = await res.json();
+    if (data.value) {
+      document.getElementById('noticeBar').innerHTML = '<strong>📜 温馨提示</strong><br>' + data.value.replace(/\n/g, '<br>');
+    }
+  } catch (e) { /* keep default */ }
+}
+
+// ============================================================
+// Toast
+// ============================================================
+function showToast(msg, type = 'info') {
+  const toast = document.createElement('div');
+  toast.className = `toast toast-${type}`;
+  toast.textContent = msg;
+  document.body.appendChild(toast);
+  setTimeout(() => toast.remove(), 3000);
+}
+</script>
+
+</body>
+</html>
