@@ -1,0 +1,8 @@
+node_modules/
+points.db
+points.db-shm
+points.db-wal
+public/uploads/products/*
+!public/uploads/products/.gitkeep
+.env
+*.log
