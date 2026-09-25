@@ -70,11 +70,31 @@ db.exec(`
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS reason_presets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    text TEXT NOT NULL,
+    sign INTEGER DEFAULT 1,
+    sort_order INTEGER DEFAULT 0
+  );
 `);
 // Add image_path column to products if not exists (for custom product images)
 try { db.exec("ALTER TABLE products ADD COLUMN image_path TEXT DEFAULT ''"); } catch(e) {}
 try { db.exec("ALTER TABLE products ADD COLUMN stock INTEGER DEFAULT -1"); } catch(e) {}
 try { db.exec("ALTER TABLE order_items ADD COLUMN product_id INTEGER DEFAULT 0"); } catch(e) {}
+// Add note column to point_transactions if not exists (教师自定义批注)
+try { db.exec("ALTER TABLE point_transactions ADD COLUMN note TEXT DEFAULT ''"); } catch(e) {}
+
+// Seed default 常用批注（教师可在页面上自己增删改）
+const presetCnt = db.prepare('SELECT COUNT(*) as c FROM reason_presets').get();
+if (presetCnt.c === 0) {
+  const insPreset = db.prepare('INSERT INTO reason_presets (text,sign,sort_order) VALUES (?,?,?)');
+  [
+    ['课堂表现好', 1], ['作业优秀', 1], ['主动发言', 1], ['帮助同学', 1],
+    ['小组合作好', 1], ['进步明显', 1], ['竞赛获奖', 1], ['任务单完成好', 1],
+    ['课堂纪律', -1], ['未交作业', -1], ['扰乱秩序', -1], ['未带材料', -1],
+  ].forEach(([text, sign], i) => insPreset.run(text, sign, i));
+  console.log('✅ 默认常用批注已设置');
+}
 
 // Seed default settings
 const existingRules = db.prepare("SELECT value FROM settings WHERE key='exchange_rules'").get();
@@ -348,6 +368,40 @@ async function handleRequest(req, res) {
       return sendJSON(res, db.prepare('SELECT * FROM students WHERE id=?').get(r.lastInsertRowid));
     }
 
+    // Batch add/deduct points for multiple students at once
+    if (apiPath === '/students/batch-points' && method === 'POST') {
+      const body = await jsonBody(req);
+      const ids = Array.isArray(body.student_ids) ? body.student_ids.map(Number).filter(Number.isInteger) : [];
+      const amount = parseFloat(body.amount);
+      if (ids.length === 0) return sendError(res, '请先选择学生');
+      if (!amount) return sendError(res, '请输入有效分值');
+
+      const reason = (body.reason || '').trim() || (amount > 0 ? '批量加分' : '批量扣分');
+      const note = String(body.note || '').trim();
+      const type = amount > 0 ? 'add' : 'deduct';
+      const updateStmt = db.prepare('UPDATE students SET total_points = total_points + ? WHERE id=?');
+      const txStmt = db.prepare('INSERT INTO point_transactions (student_id,amount,type,reason,note) VALUES (?,?,?,?,?)');
+      const existsStmt = db.prepare('SELECT id FROM students WHERE id=?');
+      const updated = [];
+
+      db.exec('BEGIN');
+      try {
+        for (const id of ids) {
+          if (!existsStmt.get(id)) continue;
+          updateStmt.run(amount, id);
+          txStmt.run(id, amount, type, reason, note);
+          updated.push(id);
+        }
+        db.exec('COMMIT');
+      } catch (e) {
+        db.exec('ROLLBACK');
+        return sendError(res, '批量操作失败：' + e.message, 500);
+      }
+
+      const rows = updated.map(id => db.prepare('SELECT * FROM students WHERE id=?').get(id));
+      return sendJSON(res, { success: true, count: updated.length, amount, reason, students: rows });
+    }
+
     if (apiPath === '/students/import' && method === 'POST') {
       const parts = await parseFormData(req);
       const filePart = parts.find(p => p.name === 'file');
@@ -471,6 +525,68 @@ async function handleRequest(req, res) {
       }
     }
 
+    // --- 常用批注（原因）库：教师可自己增删改 ---
+    if (apiPath === '/reason-presets' && method === 'GET') {
+      return sendJSON(res, db.prepare('SELECT * FROM reason_presets ORDER BY sign DESC, sort_order, id').all());
+    }
+
+    if (apiPath === '/reason-presets' && method === 'POST') {
+      const body = await jsonBody(req);
+      const text = String(body.text || '').trim();
+      if (!text) return sendError(res, '批注内容不能为空');
+      const sign = body.sign === -1 || body.sign === '-1' ? -1 : 1;
+      const dup = db.prepare('SELECT id FROM reason_presets WHERE text=? AND sign=?').get(text, sign);
+      if (dup) return sendError(res, '这条批注已存在');
+      const maxRow = db.prepare('SELECT COALESCE(MAX(sort_order),-1) as m FROM reason_presets WHERE sign=?').get(sign);
+      const r = db.prepare('INSERT INTO reason_presets (text,sign,sort_order) VALUES (?,?,?)').run(text, sign, maxRow.m + 1);
+      return sendJSON(res, db.prepare('SELECT * FROM reason_presets WHERE id=?').get(r.lastInsertRowid));
+    }
+
+    if (apiPath === '/reason-presets/reorder' && method === 'POST') {
+      const body = await jsonBody(req);
+      const ids = Array.isArray(body.ids) ? body.ids.map(Number).filter(Number.isInteger) : [];
+      if (!ids.length) return sendError(res, '缺少排序数据');
+      const stmt = db.prepare('UPDATE reason_presets SET sort_order=? WHERE id=?');
+      db.exec('BEGIN');
+      try {
+        ids.forEach((id, i) => stmt.run(i, id));
+        db.exec('COMMIT');
+      } catch (e) {
+        db.exec('ROLLBACK');
+        return sendError(res, '排序保存失败: ' + e.message, 500);
+      }
+      return sendJSON(res, { success: true });
+    }
+
+    const presetMatch = apiPath.match(/^\/reason-presets\/(\d+)$/);
+    if (presetMatch) {
+      const pid = parseInt(presetMatch[1]);
+      const preset = db.prepare('SELECT * FROM reason_presets WHERE id=?').get(pid);
+      if (!preset) return sendError(res, '批注不存在', 404);
+
+      if (method === 'PUT') {
+        const body = await jsonBody(req);
+        const text = String(body.text !== undefined ? body.text : preset.text).trim();
+        if (!text) return sendError(res, '批注内容不能为空');
+        const sign = body.sign !== undefined ? (body.sign === -1 || body.sign === '-1' ? -1 : 1) : preset.sign;
+        const sort = body.sort_order !== undefined ? parseInt(body.sort_order) : preset.sort_order;
+        db.prepare('UPDATE reason_presets SET text=?,sign=?,sort_order=? WHERE id=?').run(text, sign, sort, pid);
+        return sendJSON(res, db.prepare('SELECT * FROM reason_presets WHERE id=?').get(pid));
+      }
+
+      if (method === 'DELETE') {
+        db.prepare('DELETE FROM reason_presets WHERE id=?').run(pid);
+        return sendJSON(res, { success: true });
+      }
+    }
+
+    // 最近用过的批注（批注输入框的自动补全）
+    if (apiPath === '/notes/recent' && method === 'GET') {
+      const rows = db.prepare(`SELECT note, MAX(id) as last_id FROM point_transactions
+        WHERE note IS NOT NULL AND note <> '' GROUP BY note ORDER BY last_id DESC LIMIT 60`).all();
+      return sendJSON(res, rows.map(r => r.note));
+    }
+
     // Single student routes
     const studentMatch = apiPath.match(/^\/students\/(\d+)(?:\/(.+))?$/);
     if (studentMatch) {
@@ -480,7 +596,7 @@ async function handleRequest(req, res) {
       if (method === 'GET' && !subPath) {
         const student = db.prepare('SELECT s.*, c.name as class_name FROM students s JOIN classes c ON s.class_id=c.id WHERE s.id=?').get(studentId);
         if (!student) return sendError(res, '学生不存在', 404);
-        const transactions = db.prepare('SELECT * FROM point_transactions WHERE student_id=? ORDER BY created_at DESC LIMIT 200').all(studentId);
+        const transactions = db.prepare('SELECT * FROM point_transactions WHERE student_id=? ORDER BY created_at DESC, id DESC LIMIT 200').all(studentId);
         return sendJSON(res, { student, transactions });
       }
 
@@ -500,7 +616,12 @@ async function handleRequest(req, res) {
 
         db.prepare('UPDATE students SET total_points = total_points + ? WHERE id=?').run(body.amount, studentId);
         const type = body.amount > 0 ? 'add' : 'deduct';
-        db.prepare('INSERT INTO point_transactions (student_id,amount,type,reason) VALUES (?,?,?,?)').run(studentId, body.amount, type, body.reason || (type === 'add' ? '加分' : '减分'));
+        const note = String(body.note || '').trim();
+        db.prepare('INSERT INTO point_transactions (student_id,amount,type,reason,note) VALUES (?,?,?,?,?)').run(
+          studentId, body.amount, type,
+          String(body.reason || '').trim() || (type === 'add' ? '加分' : '减分'),
+          note
+        );
 
         const updated = db.prepare('SELECT * FROM students WHERE id=?').get(studentId);
         return sendJSON(res, updated);
@@ -557,9 +678,9 @@ async function handleRequest(req, res) {
       const status = url.searchParams.get('status') || '';
       let rows;
       if (status) {
-        rows = db.prepare(`SELECT o.*, s.name as student_name, s.student_number FROM orders o JOIN students s ON o.student_id=s.id WHERE o.status=? ORDER BY o.created_at DESC`).all(status);
+        rows = db.prepare(`SELECT o.*, s.name as student_name, s.student_number, c.name as class_name FROM orders o JOIN students s ON o.student_id=s.id LEFT JOIN classes c ON s.class_id=c.id WHERE o.status=? ORDER BY o.created_at DESC`).all(status);
       } else {
-        rows = db.prepare(`SELECT o.*, s.name as student_name, s.student_number FROM orders o JOIN students s ON o.student_id=s.id ORDER BY o.created_at DESC`).all();
+        rows = db.prepare(`SELECT o.*, s.name as student_name, s.student_number, c.name as class_name FROM orders o JOIN students s ON o.student_id=s.id LEFT JOIN classes c ON s.class_id=c.id ORDER BY o.created_at DESC`).all();
       }
       const getItems = db.prepare('SELECT * FROM order_items WHERE order_id=?');
       const result = rows.map(r => ({ ...r, items: getItems.all(r.id) }));

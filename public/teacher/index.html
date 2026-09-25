@@ -32,6 +32,48 @@
     .pagination { display: flex; gap: 8px; justify-content: center; margin-top: 16px; }
     .pagination button { padding: 6px 14px; border: 1.5px solid var(--border); border-radius: 4px; background: white; cursor: pointer; }
     .pagination button.active { background: var(--primary); color: white; border-color: var(--primary); }
+    /* 操作区：原因 + 批量 */
+    .op-bar {
+      background: white; border-radius: var(--radius); padding: 16px 20px;
+      box-shadow: var(--shadow); margin-bottom: 20px;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .op-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .op-row .op-label { font-size: 14px; font-weight: 600; color: var(--text-secondary); white-space: nowrap; }
+    .op-row input[type=text], .op-row input[type=number] {
+      padding: 8px 12px; border: 1.5px solid var(--border); border-radius: 6px; font-size: 14px;
+    }
+    .op-row input[type=number] { width: 100px; }
+    .reason-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+    .chip {
+      padding: 4px 12px; border-radius: 20px; font-size: 13px; cursor: pointer;
+      border: 1.5px solid var(--border); background: white; color: var(--text-secondary);
+      transition: all .2s;
+    }
+    .chip:hover { border-color: var(--primary); color: var(--primary); }
+    .chip.neg:hover { border-color: var(--danger); color: var(--danger); }
+    .preset-add { display: flex; gap: 8px; margin-bottom: 16px; }
+    .preset-add input, .preset-add select { padding: 8px 12px; border: 1.5px solid var(--border); border-radius: 6px; font-size: 14px; }
+    .preset-group-title { font-size: 13px; font-weight: 700; margin: 10px 0 6px; }
+    .preset-list { display: flex; flex-direction: column; gap: 6px; }
+    .preset-item {
+      display: flex; align-items: center; gap: 8px; padding: 6px 10px;
+      border: 1.5px solid var(--border); border-radius: 6px; background: white;
+    }
+    .preset-item .preset-text { flex: 1; font-size: 14px; }
+    .preset-item input { flex: 1; padding: 5px 8px; border: 1.5px solid var(--primary); border-radius: 4px; font-size: 14px; }
+    .preset-item .mini {
+      border: 1px solid var(--border); background: white; border-radius: 4px;
+      padding: 2px 7px; font-size: 13px; cursor: pointer; color: var(--text-secondary);
+    }
+    .preset-item .mini:hover { border-color: var(--primary); color: var(--primary); }
+    .preset-item .mini.del:hover { border-color: var(--danger); color: var(--danger); }
+    .preset-empty { font-size: 13px; color: var(--text-secondary); padding: 6px 2px; }
+    .batch-bar { border-top: 1px dashed var(--border); padding-top: 12px; }
+    .batch-bar .sel-count { font-size: 14px; color: var(--text-secondary); }
+    .batch-bar .sel-count strong { color: var(--primary); font-size: 16px; }
+    table th input[type=checkbox], table td input[type=checkbox] { width: 16px; height: 16px; cursor: pointer; }
+    tr.row-selected { background: var(--primary-light, #EAF4EC); }
     @media (max-width: 768px) { .stat-cards { grid-template-columns: repeat(2, 1fr); } }
   </style>
 </head>
@@ -57,6 +99,7 @@
   <!-- Action buttons -->
   <div class="flex-between mb-4">
     <div class="flex gap-2">
+      <button class="btn btn-outline" onclick="showNewClassModal()">🏫 新增班级</button>
       <button class="btn btn-primary" onclick="showImportModal()">📥 导入CSV/Excel</button>
       <button class="btn btn-success" onclick="seedData()">🌱 一键导入45名学生</button>
       <button class="btn btn-outline" onclick="showAddStudentModal()">➕ 添加学生</button>
@@ -76,6 +119,36 @@
     </span>
   </div>
 
+  <!-- Operation bar: reason + batch -->
+  <div class="op-bar">
+    <div class="op-row">
+      <span class="op-label">✍️ 本次原因</span>
+      <input type="text" id="reasonInput" list="reasonPresets" placeholder="如：课堂表现好（不填则记为“加分/减分”）" style="flex:1;min-width:220px;" oninput="saveReason()">
+      <datalist id="reasonPresets"></datalist>
+      <button class="btn btn-outline btn-sm" onclick="openPresetManager()" title="增删改常用原因">⚙️ 管理</button>
+    </div>
+    <div class="op-row">
+      <div class="reason-chips" id="reasonChips"></div>
+    </div>
+    <div class="op-row">
+      <span class="op-label">📝 本次批注</span>
+      <input type="text" id="noteInput" list="noteRecent" placeholder="详细说明（选填），如：第三次提醒仍未交作业，已联系家长" style="flex:1;min-width:260px;" onfocus="loadRecentNotes()">
+      <datalist id="noteRecent"></datalist>
+      <span style="font-size:12px;color:var(--text-secondary);">批注会跟着这条加减分记录一起保存</span>
+    </div>
+    <div class="op-row batch-bar">
+      <span class="op-label">👥 批量操作</span>
+      <span class="sel-count">已选 <strong id="selCount">0</strong> 人</span>
+      <input type="number" id="batchAmount" placeholder="分值" step="0.1" min="0">
+      <button class="btn btn-success" onclick="batchPoints(1)">➕ 批量加分</button>
+      <button class="btn btn-danger" onclick="batchPoints(-1)">➖ 批量扣分</button>
+      <button class="btn btn-outline btn-sm" onclick="selectAllVisible(true)">全选本页</button>
+      <button class="btn btn-outline btn-sm" onclick="selectAllVisible(false)">清空选择</button>
+      <button class="btn btn-outline btn-sm" onclick="selectByRule()">⚡ 快速选择</button>
+      <span style="font-size:12px;color:var(--text-secondary);">勾选左侧方框后可一次给多人加减分</span>
+    </div>
+  </div>
+
   <!-- Student Table -->
   <div class="card">
     <div class="card-header">
@@ -88,6 +161,7 @@
       <table>
         <thead>
           <tr>
+            <th style="width:36px;"><input type="checkbox" id="selectAllBox" title="全选/取消" onclick="selectAllVisible(this.checked)"></th>
             <th>学号</th>
             <th>姓名</th>
             <th style="text-align:right;">当前积分</th>
@@ -149,14 +223,17 @@
     </div>
     <div class="flex gap-2 mb-4" style="margin-top:12px;">
       <input type="number" id="pointAmount" placeholder="输入分数" class="form-control" style="width:120px;" step="0.1">
-      <input type="text" id="pointReason" placeholder="原因（如：课堂表现好）" class="form-control" style="flex:1;">
+      <input type="text" id="pointReason" list="reasonPresets" placeholder="原因（如：课堂表现好）" class="form-control" style="flex:1;">
       <button class="btn btn-success" onclick="addPoints()">➕ 加分</button>
       <button class="btn btn-danger" onclick="deductPoints()">➖ 减分</button>
+    </div>
+    <div class="flex gap-2 mb-4">
+      <input type="text" id="pointNote" list="noteRecent" placeholder="批注（选填）：详细说明，如 第三次提醒仍未交作业，已联系家长" class="form-control" style="flex:1;" onfocus="loadRecentNotes()">
     </div>
     <div class="table-wrap" style="max-height:300px;overflow-y:auto;">
       <table>
         <thead>
-          <tr><th>时间</th><th>类型</th><th style="text-align:right;">分值</th><th>说明</th></tr>
+          <tr><th>时间</th><th>类型</th><th style="text-align:right;">分值</th><th>说明 / 批注</th></tr>
         </thead>
         <tbody id="transactionTableBody"></tbody>
       </table>
@@ -176,15 +253,22 @@
     <h3>➕ 添加学生</h3>
     <div class="form-group">
       <label>学号</label>
-      <input type="number" id="newStudentNumber" class="form-control" placeholder="如: 1">
+      <input type="number" id="newStudentNumber" class="form-control" placeholder="如: 1" onkeydown="if(event.key==='Enter')addNewStudent()">
     </div>
     <div class="form-group">
       <label>姓名</label>
-      <input type="text" id="newStudentName" class="form-control" placeholder="学生姓名">
+      <input type="text" id="newStudentName" class="form-control" placeholder="学生姓名" onkeydown="if(event.key==='Enter')addNewStudent()">
     </div>
     <div class="form-group">
       <label>初始积分</label>
-      <input type="number" id="newStudentPoints" class="form-control" value="0" step="0.1">
+      <input type="number" id="newStudentPoints" class="form-control" value="0" step="0.1" onkeydown="if(event.key==='Enter')addNewStudent()">
+    </div>
+    <div class="alert alert-info" style="font-size:12px;">
+      添加到当前筛选的班级：<strong id="addStudentTargetClass"></strong>（默认密码 123456）
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-outline" onclick="closeModal('addStudentModal')">取消</button>
+      <button class="btn btn-primary" onclick="addNewStudent()">✅ 确认添加</button>
     </div>
   </div>
 </div>
@@ -232,6 +316,55 @@
   </div>
 </div>
 
+<!-- ============================================ -->
+<!-- Modal: New Class -->
+<!-- ============================================ -->
+<div class="modal-overlay" id="newClassModal">
+  <div class="modal">
+    <h3>🏫 新增班级</h3>
+    <div class="form-group">
+      <label>班级名称</label>
+      <input type="text" id="newClassName" class="form-control" placeholder="如: 2024级1班" onkeydown="if(event.key==='Enter')createNewClass()">
+    </div>
+    <div class="alert alert-info" style="font-size:12px;">创建后可继续手动添加学生，或对该班导入 CSV/Excel 名单</div>
+    <div class="modal-actions">
+      <button class="btn btn-outline" onclick="closeModal('newClassModal')">取消</button>
+      <button class="btn btn-primary" onclick="createNewClass()">✅ 创建班级</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================ -->
+<!-- Modal: 常用批注管理 -->
+<!-- ============================================ -->
+<div class="modal-overlay" id="presetModal">
+  <div class="modal" style="max-width: 620px;">
+    <h3>⚙️ 管理常用批注</h3>
+    <p style="font-size:13px;color:var(--text-secondary);margin-bottom:12px;">
+      这里的东西就是加减分区那排快捷标签。点一下填进"原因"，可增删改、可调顺序，保存在服务器上（换电脑也还在）。
+    </p>
+
+    <div class="preset-add">
+      <input type="text" id="newPresetText" class="form-control" placeholder="新增一条，如：任务单完成好" style="flex:1;" onkeydown="if(event.key==='Enter')addPreset()">
+      <select id="newPresetSign" class="form-control" style="width:110px;">
+        <option value="1">➕ 加分用</option>
+        <option value="-1">➖ 扣分用</option>
+      </select>
+      <button class="btn btn-primary" onclick="addPreset()">➕ 添加</button>
+    </div>
+
+    <div class="preset-group-title" style="color:var(--success);">➕ 加分常用</div>
+    <div id="presetListAdd" class="preset-list"></div>
+    <div class="preset-group-title" style="color:var(--danger);">➖ 扣分常用</div>
+    <div id="presetListSub" class="preset-list"></div>
+
+    <div class="modal-actions">
+      <span style="font-size:12px;color:var(--text-secondary);margin-right:auto;">改动即时保存</span>
+      <button class="btn btn-outline" onclick="closeModal('presetModal')">关闭</button>
+    </div>
+  </div>
+</div>
+
 <script>
 // ============================================================
 // Global State
@@ -243,8 +376,10 @@ let autoRefreshInterval = null;
 // ============================================================
 // Initialization
 // ============================================================
-document.addEventListener('DOMContentLoaded', () => {
-  loadClasses();
+document.addEventListener('DOMContentLoaded', async () => {
+  initReasonBar();
+  // 先填班级下拉再拉学生，否则首次会拉"全部班级"（几百人），10 秒后自动刷新又突然变成一个班
+  await loadClasses();
   loadStudents();
 
   // Auto-refresh every 10 seconds
@@ -324,18 +459,19 @@ function renderStudents() {
   const tbody = document.getElementById('studentTableBody');
 
   if (filtered.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="5"><div class="empty-state"><div class="icon">📭</div><h3>暂无学生数据</h3><p style="color:var(--text-secondary);">请先导入Excel或手动添加学生</p></div></td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6"><div class="empty-state"><div class="icon">📭</div><h3>暂无学生数据</h3><p style="color:var(--text-secondary);">请先导入Excel或手动添加学生</p></div></td></tr>`;
     return;
   }
 
   tbody.innerHTML = filtered.map(s => `
-    <tr>
+    <tr class="${selectedIds.has(s.id) ? 'row-selected' : ''}">
+      <td><input type="checkbox" ${selectedIds.has(s.id) ? 'checked' : ''} onclick="toggleSelect(${s.id}, this.checked)"></td>
       <td><strong>${s.student_number}</strong></td>
       <td><span class="student-name" onclick="showStudentDetail(${s.id})">${s.name}</span></td>
       <td style="text-align:right;"><span class="points-display"><span class="num">${s.total_points.toFixed(1)}</span></span></td>
       <td style="text-align:right;">
         <div class="quick-points" style="justify-content:flex-end;">
-          <input type="number" id="qp_${s.id}" placeholder="分数" step="0.1" onkeydown="if(event.key==='Enter')quickAddPoints(${s.id})">
+          <input type="number" id="qp_${s.id}" placeholder="分数" step="0.1" value="${quickAmounts.get(s.id) || ''}" oninput="quickAmounts.set(${s.id}, this.value)" onkeydown="if(event.key==='Enter')quickAddPoints(${s.id})">
           <button class="btn btn-success btn-sm" onclick="quickAddPoints(${s.id})" title="加分">+</button>
           <button class="btn btn-danger btn-sm" onclick="quickDeductPoints(${s.id})" title="减分">-</button>
         </div>
@@ -348,6 +484,283 @@ function renderStudents() {
       </td>
     </tr>
   `).join('');
+
+  updateSelCount();
+}
+
+// ============================================================
+// 原因 / 批注（常用批注库存服务器，教师可自己增删改）
+// ============================================================
+let presets = [];
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function currentReason() {
+  return (document.getElementById('reasonInput').value || '').trim();
+}
+
+function currentNote() {
+  return (document.getElementById('noteInput').value || '').trim();
+}
+
+function clearNoteInput() {
+  document.getElementById('noteInput').value = '';
+}
+
+function saveReason() {
+  try { localStorage.setItem('points_last_reason', currentReason()); } catch (e) {}
+}
+
+function useReason(text) {
+  document.getElementById('reasonInput').value = text;
+  saveReason();
+}
+
+async function initReasonBar() {
+  let saved = '';
+  try { saved = localStorage.getItem('points_last_reason') || ''; } catch (e) {}
+  if (saved) document.getElementById('reasonInput').value = saved;
+
+  await loadPresets();
+  loadRecentNotes();
+}
+
+async function loadPresets() {
+  try {
+    const res = await fetch('/api/reason-presets');
+    presets = await res.json();
+  } catch (e) { presets = []; }
+  renderChips();
+}
+
+function renderChips() {
+  const add = presets.filter(p => p.sign > 0);
+  const sub = presets.filter(p => p.sign < 0);
+  document.getElementById('reasonPresets').innerHTML = presets.map(p => `<option value="${esc(p.text)}">`).join('');
+  document.getElementById('reasonChips').innerHTML =
+    add.map(p => `<span class="chip" data-t="${esc(p.text)}" onclick="useReason(this.dataset.t)">+ ${esc(p.text)}</span>`).join('') +
+    sub.map(p => `<span class="chip neg" data-t="${esc(p.text)}" onclick="useReason(this.dataset.t)">− ${esc(p.text)}</span>`).join('');
+}
+
+async function loadRecentNotes() {
+  try {
+    const res = await fetch('/api/notes/recent');
+    const notes = await res.json();
+    document.getElementById('noteRecent').innerHTML = notes.map(n => `<option value="${esc(n)}">`).join('');
+  } catch (e) {}
+}
+
+// ---------- 常用批注管理 ----------
+let editingPresetId = null;
+
+function openPresetManager() {
+  editingPresetId = null;
+  document.getElementById('newPresetText').value = '';
+  renderPresetManager();
+  document.getElementById('presetModal').classList.add('active');
+}
+
+function renderPresetManager() {
+  const group = (sign, elId) => {
+    const list = presets.filter(p => (sign > 0 ? p.sign > 0 : p.sign < 0));
+    const el = document.getElementById(elId);
+    if (list.length === 0) {
+      el.innerHTML = '<div class="preset-empty">还没有，下面输入框加一条试试</div>';
+      return;
+    }
+    el.innerHTML = list.map((p, i) => {
+      if (editingPresetId === p.id) {
+        return `<div class="preset-item">
+          <input type="text" id="editPreset_${p.id}" value="${esc(p.text)}" onkeydown="if(event.key==='Enter')savePresetEdit(${p.id});if(event.key==='Escape')cancelPresetEdit()">
+          <button class="mini" onclick="savePresetEdit(${p.id})">保存</button>
+          <button class="mini" onclick="cancelPresetEdit()">取消</button>
+        </div>`;
+      }
+      return `<div class="preset-item">
+        <span class="preset-text">${esc(p.text)}</span>
+        <button class="mini" onclick="movePreset(${p.id},-1)" ${i === 0 ? 'disabled style="opacity:.35;"' : ''} title="上移">↑</button>
+        <button class="mini" onclick="movePreset(${p.id},1)" ${i === list.length - 1 ? 'disabled style="opacity:.35;"' : ''} title="下移">↓</button>
+        <button class="mini" onclick="startPresetEdit(${p.id})" title="改文字">✎</button>
+        <button class="mini del" onclick="deletePreset(${p.id})" title="删除">✖</button>
+      </div>`;
+    }).join('');
+  };
+  group(1, 'presetListAdd');
+  group(-1, 'presetListSub');
+}
+
+async function addPreset() {
+  const text = (document.getElementById('newPresetText').value || '').trim();
+  const sign = parseInt(document.getElementById('newPresetSign').value);
+  if (!text) { showToast('请输入批注内容', 'warning'); return; }
+  try {
+    const res = await fetch('/api/reason-presets', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, sign })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error);
+    document.getElementById('newPresetText').value = '';
+    await loadPresets();
+    renderPresetManager();
+    showToast('已添加', 'success');
+  } catch (e) { showToast('添加失败: ' + e.message, 'error'); }
+}
+
+function startPresetEdit(id) {
+  editingPresetId = id;
+  renderPresetManager();
+  const el = document.getElementById('editPreset_' + id);
+  if (el) { el.focus(); el.select(); }
+}
+
+function cancelPresetEdit() {
+  editingPresetId = null;
+  renderPresetManager();
+}
+
+async function savePresetEdit(id) {
+  const el = document.getElementById('editPreset_' + id);
+  const text = (el ? el.value : '').trim();
+  if (!text) { showToast('批注内容不能为空', 'warning'); return; }
+  try {
+    const res = await fetch('/api/reason-presets/' + id, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error);
+    editingPresetId = null;
+    await loadPresets();
+    renderPresetManager();
+    showToast('已保存（页面上那排标签同步更新）', 'success');
+  } catch (e) { showToast('保存失败: ' + e.message, 'error'); }
+}
+
+async function deletePreset(id) {
+  const p = presets.find(x => x.id === id);
+  if (!confirm(`确定删除常用批注「${p ? p.text : ''}」？\n（已记录的历史批注不受影响）`)) return;
+  try {
+    const res = await fetch('/api/reason-presets/' + id, { method: 'DELETE' });
+    if (!res.ok) { const d = await res.json(); throw new Error(d.error); }
+    if (editingPresetId === id) editingPresetId = null;
+    await loadPresets();
+    renderPresetManager();
+    showToast('已删除', 'success');
+  } catch (e) { showToast('删除失败: ' + e.message, 'error'); }
+}
+
+async function movePreset(id, dir) {
+  const p = presets.find(x => x.id === id);
+  if (!p) return;
+  const list = presets.filter(x => (p.sign > 0 ? x.sign > 0 : x.sign < 0));
+  const i = list.findIndex(x => x.id === id);
+  const j = i + dir;
+  if (j < 0 || j >= list.length) return;
+  [list[i], list[j]] = [list[j], list[i]];
+  try {
+    const res = await fetch('/api/reason-presets/reorder', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids: list.map(x => x.id) })
+    });
+    if (!res.ok) { const d = await res.json(); throw new Error(d.error); }
+    await loadPresets();
+    renderPresetManager();
+  } catch (e) { showToast('排序失败: ' + e.message, 'error'); }
+}
+
+// ============================================================
+// 批量选择
+// ============================================================
+const selectedIds = new Set();
+const quickAmounts = new Map();
+
+function toggleSelect(id, checked) {
+  if (checked) selectedIds.add(id); else selectedIds.delete(id);
+  renderStudents();
+}
+
+function selectAllVisible(checked) {
+  const search = (document.getElementById('searchInput').value || '').trim().toLowerCase();
+  const visible = search
+    ? students.filter(s => String(s.student_number).includes(search) || s.name.toLowerCase().includes(search))
+    : students;
+  visible.forEach(s => checked ? selectedIds.add(s.id) : selectedIds.delete(s.id));
+  renderStudents();
+  if (!checked) document.getElementById('selectAllBox').checked = false;
+}
+
+function selectByRule() {
+  const rule = prompt(
+    '快速选择学生（留空则取消）：\n' +
+    '· 输入分数线，如 “<10” 选积分低于10分的学生、“>50” 选高于50分的\n' +
+    '· 输入 “all” 全选',
+    '<10'
+  );
+  if (rule === null) return;
+  const t = rule.trim();
+  if (!t) { selectAllVisible(false); return; }
+  if (t.toLowerCase() === 'all') { selectAllVisible(true); return; }
+
+  const m = t.match(/^([<>]=?|=)\s*(-?\d+(?:\.\d+)?)$/);
+  if (!m) { showToast('格式示例：<10 或 >=50', 'warning'); return; }
+  const op = m[1], val = parseFloat(m[2]);
+  const hit = students.filter(s => {
+    const p = s.total_points;
+    if (op === '<') return p < val;
+    if (op === '<=') return p <= val;
+    if (op === '>') return p > val;
+    if (op === '>=') return p >= val;
+    return p === val;
+  });
+  selectedIds.clear();
+  hit.forEach(s => selectedIds.add(s.id));
+  renderStudents();
+  showToast(`已选中 ${hit.length} 人`, 'success');
+}
+
+function updateSelCount() {
+  const n = selectedIds.size;
+  document.getElementById('selCount').textContent = n;
+  const box = document.getElementById('selectAllBox');
+  if (box) box.checked = false;
+}
+
+async function batchPoints(sign) {
+  if (selectedIds.size === 0) { showToast('请先勾选学生（或点“全选本页”）', 'warning'); return; }
+  const raw = parseFloat(document.getElementById('batchAmount').value);
+  if (!raw || raw <= 0) { showToast('请输入有效正数分值', 'warning'); return; }
+
+  const amount = sign * raw;
+  const reason = currentReason() || (sign > 0 ? '批量加分' : '批量扣分');
+  const note = currentNote();
+  const action = sign > 0 ? '加分' : '扣分';
+  if (!confirm(`确定给选中的 ${selectedIds.size} 名学生每人${action} ${raw} 分？\n原因：${reason}${note ? '\n批注：' + note : ''}`)) return;
+
+  try {
+    const res = await fetch('/api/students/batch-points', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ student_ids: [...selectedIds], amount, reason, note })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || '操作失败');
+
+    (data.students || []).forEach(st => {
+      const idx = students.findIndex(s => s.id === st.id);
+      if (idx >= 0) students[idx] = st;
+    });
+    showToast(`✅ 已为 ${data.count} 名学生${action} ${raw} 分（${reason}${note ? '，附批注' : ''}）`, 'success');
+    document.getElementById('batchAmount').value = '';
+    if (note) { clearNoteInput(); loadRecentNotes(); }
+    renderStudents();
+    renderStats();
+    if (detailStudentId && selectedIds.has(detailStudentId)) refreshStudentDetail();
+  } catch (e) {
+    showToast('批量操作失败: ' + e.message, 'error');
+  }
 }
 
 function filterStudents() {
@@ -361,7 +774,8 @@ async function quickAddPoints(studentId) {
   const input = document.getElementById(`qp_${studentId}`);
   const amount = parseFloat(input.value);
   if (!amount || amount <= 0) { showToast('请输入有效正数', 'warning'); return; }
-  await doPointsOp(studentId, amount, '加分');
+  await doPointsOp(studentId, amount, currentReason() || '加分', currentNote());
+  quickAmounts.delete(studentId);
   input.value = '';
 }
 
@@ -369,16 +783,17 @@ async function quickDeductPoints(studentId) {
   const input = document.getElementById(`qp_${studentId}`);
   const amount = parseFloat(input.value);
   if (!amount || amount <= 0) { showToast('请输入有效正数', 'warning'); return; }
-  await doPointsOp(studentId, -amount, '减分');
+  await doPointsOp(studentId, -amount, currentReason() || '减分', currentNote());
+  quickAmounts.delete(studentId);
   input.value = '';
 }
 
-async function doPointsOp(studentId, amount, reason) {
+async function doPointsOp(studentId, amount, reason, note) {
   try {
     const res = await fetch(`/api/students/${studentId}/points`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ amount, reason })
+      body: JSON.stringify({ amount, reason, note: note || '' })
     });
     if (!res.ok) { const d = await res.json(); throw new Error(d.error); }
     const result = await res.json();
@@ -387,7 +802,9 @@ async function doPointsOp(studentId, amount, reason) {
     if (idx >= 0) students[idx] = result;
     renderStudents();
     renderStats();
-    showToast(`${amount > 0 ? '➕ 加分' : '➖ 减分'}成功！当前积分: ${result.total_points.toFixed(1)}`, 'success');
+    // 批注是"这一次"的说明，用完就清空，避免顺手带到下一个学生头上
+    if (note) { clearNoteInput(); loadRecentNotes(); }
+    showToast(`${amount > 0 ? '➕ 加分' : '➖ 减分'}成功！当前积分: ${result.total_points.toFixed(1)}${note ? '（已附批注）' : ''}`, 'success');
   } catch (e) {
     showToast('操作失败: ' + e.message, 'error');
   }
@@ -427,7 +844,7 @@ async function refreshStudentDetail() {
           <td style="font-size:13px;color:var(--text-secondary);">${t.created_at}</td>
           <td>${typeLabel}</td>
           <td style="text-align:right;"><span class="points-change ${t.amount > 0 ? 'positive' : 'negative'}">${t.amount > 0 ? '+' : ''}${t.amount.toFixed(1)}</span></td>
-          <td style="font-size:13px;">${t.reason || '-'}</td>
+          <td style="font-size:13px;">${esc(t.reason || '-')}${t.note ? `<div style="color:var(--text-secondary);font-size:12px;margin-top:3px;line-height:1.5;">📝 ${esc(t.note)}</div>` : ''}</td>
         </tr>`;
       }).join('');
     }
@@ -451,18 +868,21 @@ function deductPoints() {
 }
 
 async function doPointsInModal(amount, reason) {
+  const note = (document.getElementById('pointNote').value || '').trim();
   try {
     const res = await fetch(`/api/students/${detailStudentId}/points`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ amount, reason })
+      body: JSON.stringify({ amount, reason, note })
     });
     if (!res.ok) { const d = await res.json(); throw new Error(d.error); }
     document.getElementById('pointAmount').value = '';
     document.getElementById('pointReason').value = '';
+    document.getElementById('pointNote').value = '';
     await refreshStudentDetail();
     loadStudents(true);
-    showToast(`${amount > 0 ? '加分' : '减分'}成功！`, 'success');
+    if (note) loadRecentNotes();
+    showToast(`${amount > 0 ? '加分' : '减分'}成功！${note ? '（已附批注）' : ''}`, 'success');
   } catch (e) {
     showToast('操作失败: ' + e.message, 'error');
   }
@@ -532,7 +952,14 @@ function showAddStudentModal() {
   document.getElementById('newStudentNumber').value = '';
   document.getElementById('newStudentName').value = '';
   document.getElementById('newStudentPoints').value = '0';
+  // Show which class the new student will go into (matches the current filter)
+  const sel = document.getElementById('classFilter');
+  const hint = document.getElementById('addStudentTargetClass');
+  if (hint && sel && sel.selectedOptions.length) {
+    hint.textContent = sel.selectedOptions[0].textContent;
+  }
   document.getElementById('addStudentModal').classList.add('active');
+  setTimeout(() => document.getElementById('newStudentName').focus(), 50);
 }
 
 async function addNewStudent() {
@@ -654,6 +1081,44 @@ async function importAllClasses(file) {
     }
   } catch (e) {
     resultDiv.innerHTML = `<div class="alert alert-danger">❌ 导入失败: ${e.message}</div>`;
+  }
+}
+
+// ============================================================
+// New Class
+// ============================================================
+function showNewClassModal() {
+  document.getElementById('newClassName').value = '';
+  document.getElementById('newClassModal').classList.add('active');
+  setTimeout(() => document.getElementById('newClassName').focus(), 50);
+}
+
+function selectClassFilter(classId) {
+  const sel = document.getElementById('classFilter');
+  for (const opt of sel.options) {
+    if (String(opt.value) === String(classId)) { sel.value = opt.value; break; }
+  }
+}
+
+async function createNewClass() {
+  const name = document.getElementById('newClassName').value.trim();
+  if (!name) { showToast('请输入班级名称', 'warning'); return; }
+  try {
+    const res = await fetch('/api/classes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || '创建失败');
+    showToast(`✅ 班级「${data.name}」创建成功`, 'success');
+    closeModal('newClassModal');
+    await loadClasses();          // 刷新班级下拉（含导入弹窗里的班级选择）
+    selectClassFilter(data.id);   // 自动选中新班级
+    await loadStudents();         // 学生列表切到新班级（空列表）
+    showAddStudentModal();        // 直接弹"添加学生"，马上录人
+  } catch (e) {
+    showToast('❌ 创建失败: ' + e.message, 'error');
   }
 }
 

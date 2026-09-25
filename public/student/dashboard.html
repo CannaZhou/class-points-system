@@ -40,6 +40,7 @@
     .tx-item .tx-left { display: flex; align-items: center; gap: 12px; }
     .tx-item .tx-icon { font-size: 24px; }
     .tx-item .tx-info .tx-reason { font-size: 14px; font-weight: 500; }
+    .tx-item .tx-info .tx-note { font-size: 13px; color: var(--text-secondary); margin-top: 2px; line-height: 1.5; }
     .tx-item .tx-info .tx-time { font-size: 12px; color: var(--text-secondary); }
     .tx-item .tx-amount { font-size: 18px; font-weight: 700; }
     .tx-item .tx-amount.positive { color: var(--success); }
@@ -174,6 +175,7 @@ function renderDashboard() {
           <div class="tx-icon">${typeIcon}</div>
           <div class="tx-info">
             <div class="tx-reason">${t.reason || typeLabel}</div>
+            ${t.note ? `<div class="tx-note">📝 ${t.note}</div>` : ''}
             <div class="tx-time">${t.created_at}</div>
           </div>
         </div>
