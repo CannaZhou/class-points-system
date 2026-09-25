@@ -32,6 +32,36 @@
     }
     .shipped-stamp.done { background: #E8F5E9; color: #2E7D32; border: 2px solid #4CAF50; }
     .shipped-stamp.pending { background: #FFF3E0; color: #E65100; border: 2px solid #FF9800; }
+    /* Search bar */
+    .filter-bar {
+      display: flex; gap: 16px; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; margin-bottom: 16px;
+    }
+    .search-box { display: flex; gap: 8px; align-items: center; flex: 1; min-width: 280px; }
+    .search-box input {
+      flex: 1; max-width: 380px; padding: 8px 14px;
+      border: 1.5px solid var(--border); border-radius: 6px; font-size: 14px; outline: none;
+      transition: border-color 0.2s;
+    }
+    .search-box input:focus { border-color: var(--primary); }
+    .search-box .btn { white-space: nowrap; }
+    .order-count { font-size: 14px; color: var(--text-secondary); white-space: nowrap; }
+    /* Sort dropdown */
+    .sort-select {
+      padding: 9px 12px; border: 1.5px solid var(--border); border-radius: 6px;
+      font-size: 14px; background: white; cursor: pointer; outline: none;
+      transition: border-color 0.2s;
+    }
+    .sort-select:focus { border-color: var(--primary); }
+    /* Class group header (when sorting by class) */
+    .class-group-header {
+      display: flex; align-items: center; justify-content: space-between;
+      margin: 20px 0 10px; padding: 8px 14px;
+      background: var(--primary-light); color: var(--primary-dark);
+      border-radius: 6px; font-size: 14px; font-weight: 700;
+    }
+    .class-group-header:first-child { margin-top: 0; }
+    .class-group-header .count { font-weight: 400; font-size: 13px; color: var(--primary); }
   </style>
 </head>
 <body>
@@ -56,14 +86,20 @@
       <button class="btn btn-success" onclick="loadOrders('shipped')">✅ 已发货</button>
       <button class="btn btn-danger" onclick="loadOrders('cancelled')">❌ 已取消</button>
       <button class="btn btn-outline" onclick="loadOrders()">📋 全部订单</button>
-      <button class="btn btn-outline" onclick="loadOrders()">🔄 刷新</button>
+      <button class="btn btn-outline" onclick="loadOrders(currentStatus)">🔄 刷新</button>
+      <select id="orderSort" class="sort-select" onchange="handleSort()" title="排序方式">
+        <option value="time">🕐 按下单时间</option>
+        <option value="class">🏫 按班级归类</option>
+      </select>
     </div>
   </div>
 
   <div class="filter-bar">
-    <span style="font-size:14px;color:var(--text-secondary);">
-      共 <strong id="orderCount">0</strong> 个订单
-    </span>
+    <div class="search-box">
+      <input type="text" id="orderSearchInput" placeholder="🔍 搜索学生姓名 / 学号 / 班级 / 订单号..." oninput="handleSearch()" autocomplete="off">
+      <button class="btn btn-outline btn-sm" onclick="clearSearch()">✕ 清除</button>
+    </div>
+    <span class="order-count">共 <strong id="orderCount">0</strong><span id="orderCountHint"></span> 个订单</span>
   </div>
 
   <div id="ordersContainer"></div>
@@ -89,10 +125,13 @@
 
 <script>
 let allOrders = [];
+let currentStatus = '';
+let sortMode = 'time';
 
 document.addEventListener('DOMContentLoaded', () => loadOrders());
 
 async function loadOrders(status = '') {
+  currentStatus = status;
   try {
     const url = status ? `/api/orders?status=${status}` : '/api/orders';
     const res = await fetch(url);
@@ -103,17 +142,86 @@ async function loadOrders(status = '') {
   }
 }
 
+function getSearchKeyword() {
+  return (document.getElementById('orderSearchInput').value || '').trim().toLowerCase();
+}
+
+function orderMatches(o, kw) {
+  return [o.student_name, o.student_number, o.class_name, o.id]
+    .some(v => v !== null && v !== undefined && String(v).toLowerCase().includes(kw));
+}
+
+function handleSearch() {
+  renderOrders();
+}
+
+function clearSearch() {
+  document.getElementById('orderSearchInput').value = '';
+  renderOrders();
+}
+
+function handleSort() {
+  sortMode = document.getElementById('orderSort').value;
+  renderOrders();
+}
+
+// Group the same class together (for batch shipping); newest first within a class.
+function sortByClass(orders) {
+  return [...orders].sort((a, b) => {
+    const byClass = String(a.class_name || '').localeCompare(String(b.class_name || ''), 'zh-CN');
+    if (byClass !== 0) return byClass;
+    return String(b.created_at || '').localeCompare(String(a.created_at || ''));
+  });
+}
+
 function renderOrders() {
   const container = document.getElementById('ordersContainer');
-  document.getElementById('orderCount').textContent = allOrders.length;
+  const keyword = getSearchKeyword();
+  const shown = keyword ? allOrders.filter(o => orderMatches(o, keyword)) : allOrders;
+  const list = sortMode === 'class' ? sortByClass(shown) : shown;
 
-  if (allOrders.length === 0) {
-    container.innerHTML = `<div class="empty-state"><div class="icon">📭</div><h3>暂无订单</h3><p>等待学生下单...（自动刷新中）</p></div>`;
+  const countEl = document.getElementById('orderCount');
+  const hintEl = document.getElementById('orderCountHint');
+  countEl.textContent = shown.length;
+  hintEl.textContent = (keyword && shown.length !== allOrders.length) ? ` / ${allOrders.length}` : '';
+
+  // Auto-refresh every 15 seconds (keeps the current status filter & search)
+  clearTimeout(window._orderRefreshTimer);
+  window._orderRefreshTimer = setTimeout(() => loadOrders(currentStatus), 15000);
+
+  if (shown.length === 0) {
+    container.innerHTML = allOrders.length === 0
+      ? `<div class="empty-state"><div class="icon">📭</div><h3>暂无订单</h3><p>等待学生下单...（自动刷新中）</p></div>`
+      : `<div class="empty-state"><div class="icon">🔍</div><h3>未找到相关订单</h3><p>换个关键词试试，或点击「✕ 清除」查看全部订单</p></div>`;
     return;
   }
 
-  container.innerHTML = allOrders.map(o => {
-    const itemRows = o.items.map(item => `
+  // Group by class when sorting by class (order counts per class shown in the header)
+  const classCounts = {};
+  if (sortMode === 'class') {
+    for (const o of list) {
+      const key = o.class_name || '未知班级';
+      classCounts[key] = (classCounts[key] || 0) + 1;
+    }
+  }
+
+  let html = '';
+  let lastClass = null;
+  for (const o of list) {
+    if (sortMode === 'class') {
+      const key = o.class_name || '未知班级';
+      if (key !== lastClass) {
+        lastClass = key;
+        html += `<div class="class-group-header">🏫 ${key}<span class="count">共 ${classCounts[key]} 单</span></div>`;
+      }
+    }
+    html += orderCardHTML(o);
+  }
+  container.innerHTML = html;
+}
+
+function orderCardHTML(o) {
+  const itemRows = o.items.map(item => `
       <tr>
         <td>${item.product_name}</td>
         <td style="text-align:center;">${item.quantity}</td>
@@ -122,11 +230,12 @@ function renderOrders() {
       </tr>
     `).join('');
 
-    return `<div class="order-card">
+  return `<div class="order-card">
       <div class="order-header">
         <div class="order-info">
           <strong>#${o.id}</strong>
           &nbsp;·&nbsp; 👤 ${o.student_name}（${o.student_number}号）
+          ${o.class_name ? `&nbsp;·&nbsp; 🏫 ${o.class_name}` : ''}
           &nbsp;·&nbsp; 🕐 ${o.created_at}
         </div>
         <div>
@@ -160,11 +269,6 @@ function renderOrders() {
         </div>
       </div>
     </div>`;
-  }).join('');
-
-  // Auto-refresh every 15 seconds
-  clearTimeout(window._orderRefreshTimer);
-  window._orderRefreshTimer = setTimeout(() => loadOrders(), 15000);
 }
 
 async function shipOrder(orderId) {
@@ -176,8 +280,8 @@ async function shipOrder(orderId) {
 
     if (data.success) {
       showToast(`✅ 已发货！学生 ${data.student.name} 当前余额: ${data.student.total_points.toFixed(1)} 积分`, 'success');
-      // Reload
-      loadOrders();
+      // Reload (keep current status filter)
+      loadOrders(currentStatus);
     } else {
       throw new Error(data.error);
     }
@@ -195,7 +299,7 @@ async function cancelOrder(orderId) {
 
     if (data.success) {
       showToast(`✅ ${data.message}`, 'success');
-      loadOrders();
+      loadOrders(currentStatus);
     } else {
       throw new Error(data.error);
     }
