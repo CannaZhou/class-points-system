@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>待发货订单汇总 - 班级积分系统</title>
+<script src="/js/points-auth.js?v=1"></script>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: "微软雅黑", "Microsoft YaHei", "宋体", SimSun, sans-serif;
+    color: #000;
+  }
+  body { background: #eef1f4; }
+
+  .toolbar {
+    position: sticky; top: 0; z-index: 10;
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    padding: 10px 16px;
+    background: #fff; border-bottom: 1px solid #d8dde3;
+    box-shadow: 0 1px 4px rgba(0,0,0,.06);
+  }
+  .toolbar .title { font-size: 16px; font-weight: 700; margin-right: auto; }
+  .toolbar .hint { font-size: 12px; color: #777; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 8px 16px; border-radius: 6px; border: 1.5px solid #c9ced6;
+    background: #fff; color: #333; font-size: 14px; cursor: pointer;
+    text-decoration: none; line-height: 1.2;
+  }
+  .btn:hover { border-color: #888; }
+  .btn.primary { background: #2e7d32; border-color: #2e7d32; color: #fff; font-weight: 600; }
+  .btn.primary:hover { background: #256428; }
+
+  .sheet {
+    width: 210mm; min-height: 297mm; margin: 18px auto;
+    padding: 12mm 9mm 14mm;
+    background: #fff;
+    box-shadow: 0 2px 14px rgba(0,0,0,.16);
+  }
+
+  .doc-title {
+    font-size: 17pt; font-weight: 700; text-align: center;
+    padding: 6px 0 4px;
+    border-bottom: 2px solid #000;
+  }
+  .doc-sub { font-size: 10pt; text-align: center; margin-top: 6px; }
+  .doc-note { font-size: 8.5pt; color: #555; text-align: center; margin-top: 3px; margin-bottom: 10px; }
+
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  th, td {
+    border: 1px solid #000;
+    padding: 4px 5px;
+    font-size: 10.5pt;
+    vertical-align: middle;
+    overflow-wrap: break-word;
+  }
+  th { text-align: center; font-weight: 700; background: #efefef; }
+  td.c { text-align: center; }
+  td.item { text-align: left; }
+
+  .class-row th {
+    text-align: left; font-size: 12pt; background: #e2e2e2;
+    padding: 6px 8px;
+  }
+  .date-row td {
+    background: #f4f4f4; font-size: 9.5pt; font-weight: 700; color: #333;
+    padding: 3px 8px;
+  }
+
+  .sign {
+    font-size: 10pt; margin-top: 10px; padding-top: 4px;
+    display: flex; gap: 28px; flex-wrap: wrap;
+  }
+  .sign span { white-space: nowrap; }
+
+  .class-section + .class-section { page-break-before: always; }
+  .summary-section { page-break-before: always; }
+
+  .summary-section h2 {
+    font-size: 16pt; text-align: center; margin: 0 0 4px;
+    padding-bottom: 6px; border-bottom: 2px solid #000;
+  }
+  .summary-section .sub { font-size: 9pt; text-align: center; color: #555; margin-bottom: 8px; }
+  .summary-section h3 {
+    font-size: 11.5pt; margin: 10px 0 5px;
+    padding: 4px 8px; background: #e2e2e2; border: 1px solid #000;
+  }
+  .summary-section table th, .summary-section table td { font-size: 9.5pt; padding: 2px 5px; }
+  .total-row td { font-weight: 700; background: #f4f4f4; }
+
+  .status-msg { padding: 40px; text-align: center; font-size: 14px; color: #666; }
+
+  @page { size: A4 portrait; margin: 10mm 8mm 12mm; }
+
+  @media print {
+    body { background: #fff; }
+    .toolbar { display: none !important; }
+    .sheet {
+      width: auto; min-height: 0; margin: 0; padding: 0;
+      box-shadow: none;
+    }
+    thead { display: table-header-group; }
+    tr { page-break-inside: avoid; }
+    .class-section, .summary-section { break-inside: auto; }
+  }
+</style>
+</head>
+<body>
+
+<div class="toolbar">
+  <div class="title">📦 待发货订单汇总</div>
+  <span class="hint">打开后直接点「打印」，纸张选 A4、纵向</span>
+  <a class="btn" href="/teacher/orders">← 返回订单管理</a>
+  <button class="btn primary" onclick="window.print()">🖨️ 打印</button>
+</div>
+
+<div id="sheet" class="sheet">
+  <div class="status-msg">正在读取待发货订单…</div>
+</div>
+
+<script>
+const WEEKDAY_CN = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+
+function esc(value) {
+  return String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[ch]));
+}
+
+function fmtPoints(value) {
+  const n = Number(value || 0);
+  return Math.abs(n - Math.round(n)) < 1e-9 ? String(Math.round(n)) : String(Math.round(n * 10) / 10);
+}
+
+function parseDate(value) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(value || '');
+  if (!m) return null;
+  return {
+    text: m[1] + '-' + m[2] + '-' + m[3],
+    short: m[2] + '-' + m[3] + ' ' + m[4] + ':' + m[5],
+    weekday: WEEKDAY_CN[new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getDay()],
+    sortKey: Number(m[1] + m[2] + m[3] + m[4] + m[5])
+  };
+}
+
+function classKey(name) {
+  const m = /(\d{4})级(\d+)班/.exec(name || '');
+  if (m) return [0, Number(m[1]), Number(m[2]), name || ''];
+  const m2 = /(\d+)/.exec(name || '');
+  if (m2) return [1, Number(m2[1]), 0, name || ''];
+  return [2, 0, 0, name || ''];
+}
+
+function itemText(items) {
+  if (!items || !items.length) return '—';
+  return items.map(it => (it.product_name || '未知物品') + '×' + (it.quantity || 1)).join('、');
+}
+
+function render(orders) {
+  const sheet = document.getElementById('sheet');
+
+  if (!orders.length) {
+    sheet.innerHTML = '<div class="status-msg">🎉 目前没有待发货订单。</div>';
+    return;
+  }
+
+  // 按订单号先后顺序（下单先后）排列，照单发货，避免拿错
+  const sorted = orders.slice().sort((a, b) => (a.id - b.id));
+
+  const byClass = new Map();
+  sorted.forEach(o => {
+    if (!byClass.has(o.class_name)) byClass.set(o.class_name, []);
+    byClass.get(o.class_name).push(o);
+  });
+  const classNames = [...byClass.keys()].sort((a, b) => {
+    const ka = classKey(a), kb = classKey(b);
+    for (let i = 0; i < 4; i++) {
+      if (ka[i] < kb[i]) return -1;
+      if (ka[i] > kb[i]) return 1;
+    }
+    return 0;
+  });
+
+  const totalOrders = sorted.length;
+  const totalStudents = new Set(sorted.map(o => o.student_id)).size;
+  const totalPoints = sorted.reduce((sum, o) => sum + Number(o.total_points || 0), 0);
+  const dates = sorted.map(o => parseDate(o.created_at)).filter(Boolean).map(d => d.text).sort();
+  const span = dates.length ? (dates[0] === dates[dates.length - 1] ? dates[0] : dates[0] + ' 至 ' + dates[dates.length - 1]) : '—';
+
+  let html = '';
+  html += '<div class="doc-title">学生积分兑换订单汇总（待发货）</div>';
+  html += '<div class="doc-sub">下单日期：' + esc(span) +
+          '　｜　' + classNames.length + ' 个班　' + totalStudents + ' 名学生　' +
+          totalOrders + ' 单　合计 ' + fmtPoints(totalPoints) + ' 积分</div>';
+  html += '<div class="doc-note">生成时间：' + esc(nowText()) +
+          '　｜　按订单号先后顺序排列，请照单顺序备货发放；发出物品后在系统里点「发货」</div>';
+
+  html += '<section class="list-section">';
+  html += '<table>';
+  html += '<colgroup><col style="width:6%"><col style="width:8%"><col style="width:11%">' +
+          '<col style="width:6%"><col style="width:10%"><col style="width:14%">' +
+          '<col style="width:32%"><col style="width:6.5%"><col style="width:6.5%"></colgroup>';
+  html += '<thead>';
+  html += '<tr><th>序号</th><th>订单号</th><th>班级</th><th>学号</th><th>姓名</th>' +
+          '<th>下单时间</th><th>兑换物品</th><th>积分</th><th>已备</th></tr>';
+  html += '</thead><tbody>';
+
+  sorted.forEach((o, i) => {
+    const d = parseDate(o.created_at);
+    html += '<tr>' +
+      '<td class="c">' + (i + 1) + '</td>' +
+      '<td class="c">#' + esc(o.id) + '</td>' +
+      '<td class="c">' + esc(o.class_name) + '</td>' +
+      '<td class="c">' + esc(o.student_number) + '</td>' +
+      '<td class="c">' + esc(o.student_name) + '</td>' +
+      '<td class="c">' + esc(d ? d.short : o.created_at) + '</td>' +
+      '<td class="item">' + esc(itemText(o.items)) + '</td>' +
+      '<td class="c">' + fmtPoints(o.total_points) + '</td>' +
+      '<td class="c">□</td>' +
+      '</tr>';
+  });
+
+  html += '</tbody></table>';
+  html += '<div class="sign"><span>发放人：____________</span>' +
+          '<span>发放日期：____________</span>' +
+          '<span>核对人：____________</span></div>';
+  html += '</section>';
+
+  // 备货汇总
+  const totals = new Map();
+  orders.forEach(o => {
+    (o.items || []).forEach(it => {
+      const name = (it.product_name || '未知物品').trim();
+      if (!totals.has(name)) totals.set(name, { qty: 0, orders: new Set() });
+      const rec = totals.get(name);
+      rec.qty += Number(it.quantity || 0);
+      rec.orders.add(o.id);
+    });
+  });
+  const items = [...totals.entries()].sort((a, b) => b[1].qty - a[1].qty || a[0].localeCompare(b[0], 'zh'));
+
+  html += '<section class="summary-section">';
+  html += '<h2>备货汇总（' + totalOrders + ' 单）</h2>';
+  html += '<div class="sub">按待发物品合计，备货时逐项打勾</div>';
+  html += '<h3>一、物品合计</h3>';
+  html += '<table><colgroup><col style="width:10%"><col style="width:48%"><col style="width:14%"><col style="width:14%"><col style="width:14%"></colgroup>';
+  html += '<thead><tr><th>序号</th><th>物品</th><th>数量</th><th>涉及单数</th><th>已备</th></tr></thead><tbody>';
+  let totalQty = 0;
+  items.forEach(([name, rec], i) => {
+    totalQty += rec.qty;
+    html += '<tr><td class="c">' + (i + 1) + '</td><td class="item">' + esc(name) + '</td>' +
+            '<td class="c">' + rec.qty + '</td><td class="c">' + rec.orders.size + '</td><td class="c">□</td></tr>';
+  });
+  html += '<tr class="total-row"><td class="c" colspan="2">合计</td><td class="c">' + totalQty +
+          '</td><td class="c"></td><td class="c"></td></tr>';
+  html += '</tbody></table>';
+
+  html += '<h3>二、班级小计</h3>';
+  html += '<table><colgroup><col style="width:10%"><col style="width:48%"><col style="width:14%"><col style="width:14%"><col style="width:14%"></colgroup>';
+  html += '<thead><tr><th>序号</th><th>班级</th><th>单数</th><th>人数</th><th>积分</th></tr></thead><tbody>';
+  classNames.forEach((className, i) => {
+    const list = byClass.get(className);
+    const pts = list.reduce((sum, o) => sum + Number(o.total_points || 0), 0);
+    html += '<tr><td class="c">' + (i + 1) + '</td><td class="item">' + esc(className) + '</td>' +
+            '<td class="c">' + list.length + '</td>' +
+            '<td class="c">' + new Set(list.map(o => o.student_id)).size + '</td>' +
+            '<td class="c">' + fmtPoints(pts) + '</td></tr>';
+  });
+  html += '<tr class="total-row"><td class="c" colspan="2">合计</td><td class="c">' + totalOrders +
+          '</td><td class="c">' + totalStudents + '</td><td class="c">' + fmtPoints(totalPoints) + '</td></tr>';
+  html += '</tbody></table>';
+  html += '</section>';
+
+  sheet.innerHTML = html;
+}
+
+function nowText() {
+  const d = new Date();
+  const p = n => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
+
+(async function init() {
+  const sheet = document.getElementById('sheet');
+  try {
+    const res = await fetch('/api/orders?status=pending', { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const orders = await res.json();
+    render(Array.isArray(orders) ? orders : []);
+    const params = new URLSearchParams(location.search);
+    if (params.get('auto') === '1') {
+      setTimeout(() => window.print(), 500);
+    }
+  } catch (e) {
+    sheet.innerHTML = '<div class="status-msg">读取订单失败：' + esc(e.message) +
+      '<br><br>请返回订单管理页刷新后再试。</div>';
+  }
+})();
+</script>
+</body>
+</html>

@@ -4,7 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>订单管理 - 班级积分系统</title>
-  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/style.css?v=20261203">
+  <script src="/js/embed.js?v=1"></script>
+  <script src="/js/points-auth.js?v=1"></script>
   <style>
     .order-card {
       background: white; border-radius: var(--radius-lg); box-shadow: var(--shadow);
@@ -75,6 +77,7 @@
     <a href="/teacher/products">🛍️ 商品管理</a>
     <a href="/teacher/orders" class="active">📦 订单管理</a>
     <button onclick="showRulesModal()">⚙️ 自定义规则</button>
+    <button onclick="fetch('/api/teacher/logout',{method:'POST'}).then(function(){location.href='/teacher/login'})">🚪 退出</button>
   </div>
 </div>
 
@@ -87,6 +90,7 @@
       <button class="btn btn-danger" onclick="loadOrders('cancelled')">❌ 已取消</button>
       <button class="btn btn-outline" onclick="loadOrders()">📋 全部订单</button>
       <button class="btn btn-outline" onclick="loadOrders(currentStatus)">🔄 刷新</button>
+      <button class="btn btn-outline" onclick="printPendingSummary()" title="按班级、日期打印所有待发货订单">🖨️ 打印汇总</button>
       <select id="orderSort" class="sort-select" onchange="handleSort()" title="排序方式">
         <option value="time">🕐 按下单时间</option>
         <option value="class">🏫 按班级归类</option>
@@ -129,6 +133,11 @@ let currentStatus = '';
 let sortMode = 'time';
 
 document.addEventListener('DOMContentLoaded', () => loadOrders());
+
+// 按班级、日期打印所有待发货订单（新窗口，打开即弹打印框）
+function printPendingSummary() {
+  window.open('/teacher/orders/print?auto=1', '_blank');
+}
 
 async function loadOrders(status = '') {
   currentStatus = status;

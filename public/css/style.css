@@ -834,3 +834,115 @@ table .student-name:hover { text-decoration: underline; }
   .shop-products { grid-template-columns: repeat(2, 1fr); }
   .product-card .emoji { height: 100px; font-size: 40px; }
 }
+
+/* ============================================================
+   2026-12 与课堂检测平台配套：校绿主题 + 嵌入模式
+   （加载在页面内联 <style> 之前，所以覆盖项用 !important）
+   ============================================================ */
+:root{
+  --primary:#3F8A4B;
+  --primary-dark:#32703C;
+  --primary-light:#EAF5EB;
+  --success:#2F8F46;
+  --warning:#C97C1E;
+  --danger:#C7413D;
+  --text:#1E2B24;
+  --text-secondary:#5B6B61;
+  --bg:#F4F7F3;
+  --card-bg:#FFFFFF;
+  --border:#E2EAE3;
+  --shadow:0 1px 2px rgba(22,48,31,.05);
+  --shadow-lg:0 8px 24px rgba(22,48,31,.10);
+  --radius:8px;
+  --radius-lg:8px;
+  --font:'Segoe UI','Microsoft YaHei','PingFang SC',-apple-system,BlinkMacSystemFont,'Helvetica Neue',Arial,sans-serif;
+}
+body{font-family:var(--font);}
+.app-header,.shop-header{
+  background:var(--header-grad, linear-gradient(135deg,#275540,#32704A))!important;
+  box-shadow:0 1px 2px rgba(22,48,31,.18)!important;
+}
+.balance-card{
+  background:var(--header-grad, linear-gradient(135deg,#32704A,#275540))!important;
+  box-shadow:0 10px 30px rgba(39,85,64,.26)!important;
+  border-radius:8px!important;
+}
+.login-page{background:linear-gradient(135deg,#32704A,#275540)!important;}
+.product-card .price-row .points,.cart-item .ci-price,.cart-footer .amount,.order-mini-card .right .total{color:var(--primary)!important;}
+.card{border:1px solid var(--border);}
+.card,.product-card,.cart-sidebar,.stat-card,.op-bar,.tx-list,.order-mini-card{box-shadow:var(--shadow);}
+table th{background:#F4F8F4;color:var(--text-secondary);}
+.btn{border-radius:4px;}
+
+/* 嵌入课堂检测时：顶栏收成一条绿色子导航；内容铺满 iframe */
+.embed .app-header,.embed .shop-header{
+  padding:8px 14px!important;min-height:44px;
+  box-shadow:none!important;border-bottom:1px solid rgba(255,255,255,.12);
+}
+.embed .shop-header .logo{display:none;}
+.embed .app-header .logo{font-size:13px;}
+.embed .app-header .nav a,.embed .app-header .nav button{font-size:13px;padding:5px 10px;}
+.embed .container,.embed .student-dashboard,.embed .shop-page{max-width:none!important;padding:16px!important;}
+.embed .balance-card{padding:26px!important;}
+.embed .quick-actions{flex-wrap:wrap;}
+.embed .quick-actions .action-btn{flex:1 1 180px;}
+
+/* ============================================================
+   个性皮肤（2026-12-04）：学生解锁后自选配色
+   ============================================================ */
+.shop-header .nav button.skin-active,
+.app-header .nav button.skin-active{
+  background:rgba(255,255,255,.28);
+  border-color:rgba(255,255,255,.6);
+}
+.skin-status{
+  font-size:13px;color:var(--text-secondary);
+  background:var(--bg);border-radius:8px;padding:10px 14px;margin-bottom:16px;line-height:1.6;
+}
+.skin-grid{
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px;
+}
+.skin-swatch{
+  display:flex;flex-direction:column;align-items:center;gap:6px;
+  padding:12px 6px;border:2px solid var(--border);border-radius:12px;
+  background:#fff;cursor:pointer;font-family:inherit;transition:all .15s;
+}
+.skin-swatch:hover:not(:disabled){border-color:var(--primary);transform:translateY(-2px);}
+.skin-swatch.selected{border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-light);}
+.skin-swatch.locked{opacity:.45;cursor:not-allowed;}
+.skin-dot{
+  width:52px;height:52px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;font-size:24px;
+  border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.18);
+}
+.skin-name{font-size:12px;color:var(--text);font-weight:600;}
+.skin-targets{
+  display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;
+  border-bottom:1px solid var(--border);padding-bottom:12px;
+}
+.skin-target{
+  display:inline-flex;align-items:center;gap:4px;
+  border:1.5px solid var(--border);background:#fff;color:var(--text);
+  border-radius:999px;padding:6px 12px;font-size:13px;font-family:inherit;cursor:pointer;
+  transition:all .15s;
+}
+.skin-target:hover{border-color:var(--primary);color:var(--primary);}
+.skin-target.on{background:var(--primary-light);border-color:var(--primary);color:var(--primary);font-weight:600;}
+.skin-target .skin-lock{font-size:11px;margin-left:2px;}
+
+/* 皮肤预览小样（2026-12-04） */
+.skin-preview{margin-top:14px;}
+.sp-window{border:1px solid var(--border);border-radius:10px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.06);}
+.sp-top{height:34px;display:flex;align-items:center;padding:0 12px;}
+.sp-brand{width:86px;height:8px;border-radius:4px;background:rgba(255,255,255,.55);}
+.sp-body{display:flex;min-height:96px;}
+.sp-side{width:76px;flex:none;}
+.sp-main{flex:1;padding:12px 14px;}
+.sp-card{background:#fff;border-radius:6px;padding:10px 12px;box-shadow:0 1px 3px rgba(0,0,0,.06);display:flex;flex-direction:column;gap:7px;align-items:flex-start;}
+.sp-line{display:block;width:70%;height:8px;border-radius:4px;}
+.sp-line.short{width:45%;}
+.sp-btn{display:inline-block;padding:3px 12px;border-radius:4px;color:#fff;font-size:11px;}
+.sp-caption{font-size:12px;color:var(--text-secondary);text-align:center;margin-top:6px;}
+.sp-caption .sp-open{margin-left:8px;color:var(--primary);font-weight:600;text-decoration:none;}
+.sp-caption .sp-open:hover{text-decoration:underline;}
+.sp-caption .sp-live{margin-left:6px;color:#2E7D32;}

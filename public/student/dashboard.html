@@ -4,7 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>我的积分 - 班级积分系统</title>
-  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/style.css?v=202612043">
+  <script src="/js/embed.js?v=1"></script>
+  <script src="/js/points-auth.js?v=1"></script>
+  <script src="/js/skin.js?v=4"></script>
   <style>
     .student-dashboard { max-width: 900px; margin: 0 auto; padding: 24px; }
     .balance-card {
@@ -42,6 +45,8 @@
     .tx-item .tx-info .tx-reason { font-size: 14px; font-weight: 500; }
     .tx-item .tx-info .tx-note { font-size: 13px; color: var(--text-secondary); margin-top: 2px; line-height: 1.5; }
     .tx-item .tx-info .tx-time { font-size: 12px; color: var(--text-secondary); }
+    .tx-item .tx-tag { display: inline-block; margin-right: 6px; padding: 1px 6px; border-radius: 4px;
+      font-size: 11px; font-weight: 500; color: #2e6b3a; background: #e3f0e5; vertical-align: 1px; }
     .tx-item .tx-amount { font-size: 18px; font-weight: 700; }
     .tx-item .tx-amount.positive { color: var(--success); }
     .tx-item .tx-amount.negative { color: var(--danger); }
@@ -66,6 +71,8 @@
   <div class="nav">
     <span style="font-size:14px;opacity:0.9;" id="headerStudentInfo"></span>
     <a href="/student/shop">🛍️ 兑换商城</a>
+    <button id="skinBtn" onclick="showSkinPicker()" title="换皮肤">🎨 皮肤</button>
+    <button onclick="showPwModal()">🔑 修改密码</button>
     <button onclick="logout()">🚪 退出</button>
   </div>
 </div>
@@ -74,7 +81,7 @@
   <!-- Balance Card -->
   <div class="balance-card">
     <div class="greeting">👋 你好，<span id="studentName"></span></div>
-    <div class="class-badge" id="studentClass">2021级4班</div>
+    <div class="class-badge" id="studentClass"></div>
     <div class="points-big" id="studentPoints">0</div>
     <div class="points-label">当前积分</div>
     <div class="subtitle">每一分都珍贵，愿你心怀感恩，保持努力 ✨</div>
@@ -125,9 +132,32 @@
   </div>
 </div>
 
+<!-- 修改积分系统密码（和课堂检测的密码是两套） -->
+<div class="modal-overlay" id="pwModal">
+  <div class="modal" style="max-width:400px">
+    <h3>修改积分密码</h3>
+    <p style="font-size:13px;color:var(--text-secondary);margin-bottom:6px;">第一次改密码时，原密码是 123456。这是积分系统的密码，和课堂检测分开。</p>
+    <div class="form-group"><label>原密码</label><input class="form-control" id="pwOld" type="password" autocomplete="current-password"></div>
+    <div class="form-group"><label>新密码（4-20 位）</label><input class="form-control" id="pwNew" type="password" autocomplete="new-password"></div>
+    <div class="form-group"><label>再输一次</label><input class="form-control" id="pwNew2" type="password" autocomplete="new-password"></div>
+    <div id="pwMsg" style="font-size:13px;min-height:20px;color:var(--danger);"></div>
+    <div class="modal-actions">
+      <button class="btn btn-outline" type="button" onclick="closePwModal()">取消</button>
+      <button class="btn btn-primary" type="button" id="pwSave" onclick="savePw()">保存</button>
+    </div>
+  </div>
+</div>
+
 <script>
 let studentData = null;
 let refreshTimer = null;
+
+// 流水里的 reason/note 会被直接拼进 innerHTML，必须先转义（有的批注是老师自己敲的）
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+  ));
+}
 
 document.addEventListener('DOMContentLoaded', () => {
   loadStudentData();
@@ -141,12 +171,14 @@ async function loadStudentData() {
     const data = await res.json();
 
     if (!res.ok) {
-      // Session expired
-      window.location.href = '/student';
+      // 没登录 → 回登录页；没兑换资格（403）→ 把原因带过去，别让孩子以为是密码错了
+      const why = res.status === 403 && data && data.error ? '?deny=' + encodeURIComponent(data.error) : '';
+      window.location.href = '/student' + why;
       return;
     }
 
     studentData = data;
+    if (window.PointsSkin) PointsSkin.init(data.skins || data.skin);
     renderDashboard();
   } catch (e) {
     console.error('Failed to load student data', e);
@@ -158,6 +190,7 @@ function renderDashboard() {
   const { student, transactions } = studentData;
 
   document.getElementById('studentName').textContent = student.name;
+  document.getElementById('studentClass').textContent = student.class_name || '';
   document.getElementById('studentPoints').textContent = student.total_points.toFixed(1);
   document.getElementById('headerStudentInfo').textContent = `👤 ${student.name}（${student.student_number}号）`;
 
@@ -174,9 +207,9 @@ function renderDashboard() {
         <div class="tx-left">
           <div class="tx-icon">${typeIcon}</div>
           <div class="tx-info">
-            <div class="tx-reason">${t.reason || typeLabel}</div>
-            ${t.note ? `<div class="tx-note">📝 ${t.note}</div>` : ''}
-            <div class="tx-time">${t.created_at}</div>
+            <div class="tx-reason">${t.source === 'lessonquiz' ? '<span class="tx-tag">课堂检测</span>' : ''}${t.source === 'typing' ? '<span class="tx-tag">打字</span>' : ''}${esc(t.reason || typeLabel)}</div>
+            ${t.note ? `<div class="tx-note">📝 ${esc(t.note)}</div>` : ''}
+            <div class="tx-time">${esc(t.created_at)}</div>
           </div>
         </div>
         <div class="tx-amount ${isPositive ? 'positive' : 'negative'}">
@@ -253,6 +286,47 @@ async function loadRules() {
       document.getElementById('rulesBox').innerHTML = '<div class="title">📜 温馨提示</div>' + data.value.replace(/\n/g, '<br>');
     }
   } catch (e) { /* keep default */ }
+}
+
+// ============================================================
+// 修改积分密码
+// ============================================================
+function showPwModal() {
+  document.getElementById('pwOld').value = '';
+  document.getElementById('pwNew').value = '';
+  document.getElementById('pwNew2').value = '';
+  document.getElementById('pwMsg').textContent = '';
+  document.getElementById('pwModal').classList.add('active');
+  setTimeout(function () { document.getElementById('pwOld').focus(); }, 30);
+}
+function closePwModal() {
+  document.getElementById('pwModal').classList.remove('active');
+}
+async function savePw() {
+  const msg = document.getElementById('pwMsg');
+  const oldPw = document.getElementById('pwOld').value;
+  const next = document.getElementById('pwNew').value;
+  const next2 = document.getElementById('pwNew2').value;
+  msg.style.color = 'var(--danger)';
+  msg.textContent = '';
+  if (!oldPw) { msg.textContent = '请输入原密码'; return; }
+  if (next.length < 4 || next.length > 20) { msg.textContent = '新密码要 4-20 位'; return; }
+  if (next !== next2) { msg.textContent = '两次输入的新密码不一样'; return; }
+  const btn = document.getElementById('pwSave');
+  btn.disabled = true;
+  try {
+    const r = await fetch('/api/student/password', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ old: oldPw, password: next })
+    });
+    const j = await r.json().catch(function () { return {}; });
+    if (!r.ok) { msg.textContent = j.error || '修改失败'; return; }
+    msg.style.color = 'var(--success)';
+    msg.textContent = '已修改，下次登录请用新密码';
+    setTimeout(closePwModal, 1200);
+  } catch (e) {
+    msg.textContent = '网络问题，请再试一次';
+  } finally { btn.disabled = false; }
 }
 </script>
 

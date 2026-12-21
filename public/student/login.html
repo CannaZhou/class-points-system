@@ -4,7 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>学生登录 - 班级积分系统</title>
-  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/style.css?v=20261203">
+  <script src="/js/embed.js?v=1"></script>
+  <script src="/js/points-auth.js?v=1"></script>
   <style>
     .login-page {
       min-height: 100vh;
@@ -56,8 +58,14 @@
     </div>
     <div class="form-group">
       <label>密码</label>
-      <input type="password" id="password" class="form-control" placeholder="统一密码：123456"
+      <input type="password" id="password" class="form-control" placeholder="初始密码 123456，改过用新密码"
              onkeydown="if(event.key==='Enter') login()">
+    </div>
+
+    <!-- 只在有重名同学时才出现，避免所有人都要去记自己班级 -->
+    <div class="form-group" id="classGroup" style="display:none;">
+      <label>你的班级</label>
+      <select id="classSelect" class="form-control" onchange="hideError()"></select>
     </div>
 
     <button class="btn btn-primary btn-lg" onclick="login()" id="loginBtn">
@@ -65,33 +73,67 @@
     </button>
 
     <div class="links">
-      <p>统一密码：<strong>123456</strong></p>
+      <p>初始密码：<strong>123456</strong>；改过密码请用新密码，忘记找老师重置。</p>
     </div>
   </div>
 </div>
 
 <script>
+function showError(msg) {
+  const error = document.getElementById('loginError');
+  error.textContent = msg;
+  error.style.display = 'block';
+}
+
+function hideError() {
+  document.getElementById('loginError').style.display = 'none';
+}
+
+// 从仪表盘被挡回来的（没兑换资格）会带 ?deny=原因，直接显示出来
+(function showDenyFromUrl() {
+  const why = new URLSearchParams(location.search).get('deny');
+  if (why) showError(why);
+})();
+
+// 重名时才亮出班级下拉，选项只有重名的那几个班
+function showClassPicker(classes, msg) {
+  const group = document.getElementById('classGroup');
+  const sel = document.getElementById('classSelect');
+  sel.innerHTML = '<option value="">── 请选择班级 ──</option>' +
+    classes.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+  group.style.display = 'block';
+  showError(msg);
+  sel.focus();
+}
+
 async function login() {
   const name = document.getElementById('studentName').value.trim();
   const pw = document.getElementById('password').value;
-  const error = document.getElementById('loginError');
   const btn = document.getElementById('loginBtn');
+  const classId = document.getElementById('classSelect').value;
 
   if (!name || !pw) {
-    error.textContent = '请输入姓名和密码';
-    error.style.display = 'block';
+    showError('请输入姓名和密码');
+    return;
+  }
+  // 已经弹出班级下拉了就必须选一个，否则会登到重名同学头上
+  if (document.getElementById('classGroup').style.display !== 'none' && !classId) {
+    showError('请先选择你的班级');
     return;
   }
 
-  error.style.display = 'none';
+  hideError();
   btn.disabled = true;
   btn.textContent = '⏳ 登录中...';
 
   try {
+    const payload = { name, password: pw };
+    if (classId) payload.class_id = parseInt(classId);
+
     const res = await fetch('/api/student/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, password: pw })
+      body: JSON.stringify(payload)
     });
 
     const data = await res.json();
@@ -99,19 +141,19 @@ async function login() {
     if (res.ok) {
       // Save student info and redirect
       sessionStorage.setItem('student', JSON.stringify(data));
+      if (data.token && window.PointsAuth) PointsAuth.save(data.token);
       window.location.href = '/student/dashboard';
-    } else {
-      error.textContent = data.error || '登录失败';
-      error.style.display = 'block';
-      btn.disabled = false;
-      btn.textContent = '🔑 登录';
+      return;
     }
+
+    if (data.need_class) showClassPicker(data.classes, data.error);
+    else showError(data.error || '登录失败');
   } catch (e) {
-    error.textContent = '网络错误，请重试';
-    error.style.display = 'block';
-    btn.disabled = false;
-    btn.textContent = '🔑 登录';
+    showError('网络错误，请重试');
   }
+
+  btn.disabled = false;
+  btn.textContent = '🔑 登录';
 }
 </script>
 </body>

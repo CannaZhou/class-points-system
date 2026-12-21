@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>教师登录 - 积分兑换系统</title>
+  <link rel="stylesheet" href="/css/style.css?v=20261203">
+  <script src="/js/embed.js?v=1"></script>
+  <script src="/js/points-auth.js?v=1"></script>
+  <style>
+    .login-card { text-align: center; }
+    .login-card .form-group { text-align: left; margin-bottom: 16px; }
+    .login-card .btn { width: 100%; padding: 13px; font-size: 15px; justify-content: center; }
+    .login-error { display: none; background: #FCF0EF; color: #B33B36; padding: 10px 14px; border-radius: 6px; margin-bottom: 14px; font-size: 14px; }
+    .login-error.show { display: block; }
+    .login-card .back { display: block; margin-top: 18px; font-size: 13px; color: var(--text-secondary); text-decoration: none; }
+    .login-card .back:hover { color: var(--primary); }
+    .embed .login-card .back { display: none; }
+  </style>
+</head>
+<body>
+<div class="login-page">
+  <div class="login-card">
+    <div class="login-icon">🔐</div>
+    <h1>积分兑换 · 教师登录</h1>
+    <p class="subtitle">教师专用。密码与校园问卷/课程管理一致。</p>
+    <div class="login-error" id="err"></div>
+    <form id="form" autocomplete="off">
+      <div class="form-group">
+        <label for="pw">教师密码</label>
+        <input class="form-control" id="pw" type="password" placeholder="请输入教师密码" autocomplete="current-password" autofocus>
+      </div>
+      <button class="btn btn-primary" id="go" type="submit">进入后台</button>
+    </form>
+    <a class="back" href="https://lesson.aizqxx.top/teacher">返回课堂检测教师端</a>
+  </div>
+</div>
+<script>
+(function () {
+  var err = document.getElementById('err');
+  var pw = document.getElementById('pw');
+  var go = document.getElementById('go');
+  function show(msg) { err.textContent = msg; err.classList.add('show'); }
+  // 已经登录过就直接进
+  fetch('/api/teacher/access', { credentials: 'same-origin' }).then(function (r) {
+    if (r.ok) location.replace('/teacher');
+  }).catch(function () {});
+  document.getElementById('form').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    err.classList.remove('show');
+    if (!pw.value) { show('请输入教师密码'); return; }
+    go.disabled = true; go.textContent = '登录中…';
+    try {
+      var r = await fetch('/api/teacher/login', {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: pw.value })
+      });
+      var j = await r.json().catch(function () { return {}; });
+      if (!r.ok) { show(j.error || '密码不对'); go.disabled = false; go.textContent = '进入后台'; return; }
+      if (j.token && window.PointsAuth) PointsAuth.save(j.token);
+      location.href = '/teacher';
+    } catch (x) {
+      show('网络问题，请再试一次'); go.disabled = false; go.textContent = '进入后台';
+    }
+  });
+})();
+</script>
+</body>
+</html>

@@ -6,3 +6,16 @@ public/uploads/products/*
 !public/uploads/products/.gitkeep
 .env
 *.log
+sync.config.json
+
+# 本地备份（旧积分库）、导出表格、验收截图与临时实例：只留本机
+_backup_*/
+output/
+_shots*.png
+tools/_shots*/
+tools/_tmp*/
+
+# 积分兑换资格名单 / 姓名别名：含真实学生姓名与分数，不入库
+points-access.json
+points-access.json.tmp
+tools/points-access-alias.json

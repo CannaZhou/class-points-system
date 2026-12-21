@@ -4,7 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>教师端 - 班级积分系统</title>
-  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/style.css?v=20261203">
+  <script src="/js/embed.js?v=1"></script>
+  <script src="/js/points-auth.js?v=1"></script>
   <style>
     .quick-points { display: flex; gap: 8px; align-items: center; }
     .quick-points input { width: 80px; padding: 6px 10px; border: 1.5px solid var(--border); border-radius: 4px; font-size: 14px; }
@@ -82,13 +84,14 @@
 <div class="app-header">
   <div class="logo">
     <span>🎯</span> 信息科技兑换系统
-    <span style="font-size:13px;opacity:0.8;margin-left:12px;">2021级4班</span>
+    <span id="headerClass" style="font-size:13px;opacity:0.8;margin-left:12px;">加载中…</span>
   </div>
   <div class="nav">
     <a href="/teacher" class="active">📊 班级管理</a>
     <a href="/teacher/products">🛍️ 商品管理</a>
     <a href="/teacher/orders">📦 订单管理</a>
     <button onclick="showRulesModal()">⚙️ 自定义规则</button>
+    <button onclick="fetch('/api/teacher/logout',{method:'POST'}).then(function(){location.href='/teacher/login'})">🚪 退出</button>
   </div>
 </div>
 
@@ -98,14 +101,14 @@
 
   <!-- Action buttons -->
   <div class="flex-between mb-4">
-    <div class="flex gap-2">
+    <div class="flex gap-2" style="flex-wrap:wrap;">
       <button class="btn btn-outline" onclick="showNewClassModal()">🏫 新增班级</button>
       <button class="btn btn-primary" onclick="showImportModal()">📥 导入CSV/Excel</button>
       <button class="btn btn-success" onclick="seedData()">🌱 一键导入45名学生</button>
       <button class="btn btn-outline" onclick="showAddStudentModal()">➕ 添加学生</button>
       <button class="btn btn-warning" onclick="showImportAllModal()">📋 一键导入9个班级</button>
     </div>
-    <div class="flex gap-2">
+    <div class="flex gap-2" style="flex-wrap:wrap;">
       <button class="btn btn-outline" onclick="refreshData()">🔄 刷新</button>
     </div>
   </div>
@@ -147,6 +150,23 @@
       <button class="btn btn-outline btn-sm" onclick="selectByRule()">⚡ 快速选择</button>
       <span style="font-size:12px;color:var(--text-secondary);">勾选左侧方框后可一次给多人加减分</span>
     </div>
+  </div>
+
+  <!-- 兑换资格：谁能登录学生端 -->
+  <div class="card" id="accessCard">
+    <div class="card-header">
+      <h2>🎁 积分兑换资格</h2>
+      <span style="font-size:14px;color:var(--text-secondary);" id="accessSub">加载中…</span>
+    </div>
+    <div class="alert alert-info" id="accessAlert" style="margin:0 0 12px;">加载中…</div>
+    <div class="flex gap-2" style="flex-wrap:wrap;align-items:center;">
+      <button class="btn btn-outline btn-sm" onclick="toggleAccessList()" id="accessToggleBtn">查看名单</button>
+      <button class="btn btn-outline btn-sm" onclick="copyAccessList()">复制名单</button>
+      <span style="font-size:12px;color:var(--text-secondary);">
+        名单由 <code>_points/tools/build-points-access.js</code> 按「规则小测验」每人最高分生成；重跑脚本后刷新本页生效，不用重启。
+      </span>
+    </div>
+    <div id="accessList" hidden style="margin-top:12px;max-height:320px;overflow:auto;"></div>
   </div>
 
   <!-- Student Table -->
@@ -378,6 +398,7 @@ let autoRefreshInterval = null;
 // ============================================================
 document.addEventListener('DOMContentLoaded', async () => {
   initReasonBar();
+  loadAccess();
   // 先填班级下拉再拉学生，否则首次会拉"全部班级"（几百人），10 秒后自动刷新又突然变成一个班
   await loadClasses();
   loadStudents();
@@ -400,6 +421,103 @@ document.addEventListener('DOMContentLoaded', async () => {
 });
 
 // ============================================================
+// 兑换资格（谁可以登录学生端）
+// ============================================================
+let accessData = null;
+
+async function loadAccess() {
+  const alertBox = document.getElementById('accessAlert');
+  try {
+    const res = await fetch('/api/teacher/access');
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    accessData = await res.json();
+    renderAccess(accessData);
+  } catch (e) {
+    document.getElementById('accessSub').textContent = '读取失败';
+    alertBox.className = 'alert alert-danger';
+    alertBox.textContent = '读不到兑换资格名单：' + e.message;
+  }
+}
+
+function renderAccess(a) {
+  const sub = document.getElementById('accessSub');
+  const box = document.getElementById('accessAlert');
+  if (!a.enabled) {
+    sub.textContent = '未开启';
+    box.className = 'alert alert-warning';
+    box.innerHTML = '<strong>⚠ 现在没有限制</strong>：所有同学都能登录积分系统。'
+      + '（没有 <code>points-access.json</code>，或者文件里 <code>enabled:false</code>）';
+    return;
+  }
+  const when = a.updatedAt ? new Date(a.updatedAt).toLocaleString('zh-CN', { hour12: false }) : '未知';
+  const byClass = Object.entries(a.byClass || {})
+    .sort((x, y) => x[0].localeCompare(y[0], 'zh'))
+    .map(([c, n]) => `${esc(c)} ${n}人`).join(' · ');
+  sub.textContent = `${a.count} 人可兑换`;
+  let html = `<strong>✅ 已开启</strong>：只有名单里的 <strong>${a.count}</strong> 位同学能登录积分系统，`
+    + `其余同学一登录就会被挡回去。<br>阈值：${a.threshold || '-'} 分（多次作答取最高）· 更新于 ${esc(when)}`;
+  if (byClass) html += `<br>按班：${byClass}`;
+  if ((a.unmatched || []).length) {
+    html += '<br>⚠ 达标但名单里对不上、<b>没有放行</b>：'
+      + a.unmatched.map((u) => `${esc(u.name)}（${esc(String(u.best))}分，${esc(u.classRaw)}）`).join('、');
+  }
+  box.className = 'alert alert-info';
+  box.innerHTML = html;
+}
+
+function toggleAccessList() {
+  const box = document.getElementById('accessList');
+  const btn = document.getElementById('accessToggleBtn');
+  if (!box.hidden) { box.hidden = true; btn.textContent = '查看名单'; return; }
+  if (!accessData || !accessData.students || !accessData.students.length) {
+    box.innerHTML = '<div style="color:var(--text-secondary);font-size:14px;">没有名单（未开启或文件为空）</div>';
+  } else {
+    const groups = new Map();
+    for (const s of accessData.students) {
+      if (!groups.has(s.className)) groups.set(s.className, []);
+      groups.get(s.className).push(s);
+    }
+    box.innerHTML = [...groups.entries()].sort((x, y) => x[0].localeCompare(y[0], 'zh')).map(([c, list]) => `
+      <div style="margin-bottom:10px;">
+        <div style="font-weight:600;margin-bottom:4px;">${esc(c)} <span class="badge badge-green">${list.length}人</span></div>
+        <div style="font-size:14px;line-height:1.8;">${list.map((s) => `${esc(s.name)}<span style="color:var(--text-secondary);font-size:12px;">(${s.best})</span>`).join('、')}</div>
+      </div>`).join('');
+  }
+  box.hidden = false;
+  btn.textContent = '收起名单';
+}
+
+// 复制成「班级：姓名、姓名」的样子，方便发到班级群
+function copyAccessList() {
+  if (!accessData || !accessData.enabled || !accessData.students || !accessData.students.length) {
+    showToast('现在没有名单可复制', 'warning');
+    return;
+  }
+  const groups = new Map();
+  for (const s of accessData.students) {
+    if (!groups.has(s.className)) groups.set(s.className, []);
+    groups.get(s.className).push(s.name);
+  }
+  const text = [...groups.entries()].sort((x, y) => x[0].localeCompare(y[0], 'zh'))
+    .map(([c, list]) => `${c}（${list.length}人）：${list.join('、')}`).join('\n');
+  const done = () => showToast('✅ 名单已复制，可以直接粘到群里', 'success');
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
+  } else fallbackCopy(text, done);
+}
+
+function fallbackCopy(text, done) {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  try { document.execCommand('copy'); done(); } catch (e) { showToast('复制失败，请手动选择', 'error'); }
+  ta.remove();
+}
+
+// ============================================================
 // Load data
 // ============================================================
 async function loadClasses() {
@@ -416,6 +534,9 @@ async function loadClasses() {
 async function loadStudents(silent = false) {
   try {
     const classId = document.getElementById('classFilter')?.value || '';
+    const selEl = document.getElementById('classFilter');
+    const headerCls = document.getElementById('headerClass');
+    if (headerCls && selEl && selEl.selectedOptions && selEl.selectedOptions[0]) headerCls.textContent = selEl.selectedOptions[0].textContent;
     const url = classId ? `/api/students?class_id=${classId}` : '/api/students';
     const res = await fetch(url);
     students = await res.json();
@@ -844,7 +965,7 @@ async function refreshStudentDetail() {
           <td style="font-size:13px;color:var(--text-secondary);">${t.created_at}</td>
           <td>${typeLabel}</td>
           <td style="text-align:right;"><span class="points-change ${t.amount > 0 ? 'positive' : 'negative'}">${t.amount > 0 ? '+' : ''}${t.amount.toFixed(1)}</span></td>
-          <td style="font-size:13px;">${esc(t.reason || '-')}${t.note ? `<div style="color:var(--text-secondary);font-size:12px;margin-top:3px;line-height:1.5;">📝 ${esc(t.note)}</div>` : ''}</td>
+          <td style="font-size:13px;">${t.source === 'lessonquiz' ? '<span class="badge badge-blue" style="margin-right:6px;">检测</span>' : ''}${t.source === 'typing' ? '<span class="badge badge-blue" style="margin-right:6px;">打字</span>' : ''}${esc(t.reason || '-')}${t.note ? `<div style="color:var(--text-secondary);font-size:12px;margin-top:3px;line-height:1.5;">📝 ${esc(t.note)}</div>` : ''}</td>
         </tr>`;
       }).join('');
     }
